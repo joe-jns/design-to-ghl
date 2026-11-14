@@ -11,6 +11,10 @@ README.md first** (config keys, steps, limits). Everything goes through `node de
 ## Rules
 
 - **Native blocks first.** Custom CSS only as a supplement; Custom Code only when truly impossible (say so).
+- **Never position with measured pixels.** No "padding-left 15 px / margin-top 26 px" to hit the pixel: placement
+  comes from the site's intent (alignment, justification, gaps, max-width, shares in %), spacings and font sizes
+  from the site's declared values, responsive (`clamp()` when they change with the width). A pixel-perfect
+  result obtained with measured offsets is a failure, even at 0 %.
 - **Never invent content.** Texts, colours, fonts and images come from the source. Missing things (a button without
   action, no mobile design) are reported to the user, not guessed.
 - **Nothing public without consent.** Work on the preview (`/preview/<pageId>`); never publish, never delete a funnel,

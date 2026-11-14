@@ -19,6 +19,12 @@ It works with white-label GHL accounts too (set your own app URL).
    size, colour and line height per view, links that look like buttons become native buttons (anchors scroll to
    sections), `<dialog>` becomes native popups. Placement keeps the *intent* of the site (centred → auto margins,
    max-width → same max-width), so it is right at every width, not only at the two measured ones.
+   **Nothing is ever positioned with a measured offset** (no "left 258 px, top 23 px" to hit the pixel): rows use
+   the site's own direction, justification, alignment and gaps, cells share the width like the site's grid
+   tracks, content pushed to the bottom of a box stays there through flex alignment. Spacings and font sizes are
+   responsive: a real site is also measured at 1024 px — a value that stays the same from 1024 to 1440 stays
+   fixed on large screens (like the site), one that changes follows the width (`clamp()` + `vw`); phones keep the
+   site's phone values. A Figma frame (one drawn width) goes smoothly from its phone value to its desktop value.
 3. **Upload** — fonts and local images go to a Media folder named after the site; the page uses their Media URLs.
 4. **Push** — the page is created if needed, sent with the builder's autosave, then saved once in the editor so
    GHL compiles its CSS.

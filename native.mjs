@@ -31,6 +31,20 @@ function readCapture(c) {
 }
 const cap = readCapture(JSON.parse(fs.readFileSync(path.join(W, 'native', 'page.json'), 'utf8')));
 const VD = cap.views.desktop, VM = cap.views.mobile, VT = cap.views.tablet; // VT: 1024 px, real sites only
+// display:contents (<picture>, wrapper spans/divs) draws no box: its children belong to its parent, as in the layout
+for (const V of [VD, VM, VT]) {
+  if (!V) continue;
+  const T = V.tree;
+  const lift = (kids) => kids.flatMap((c) => {
+    const k = c.el && T[c.el];
+    return k && k.cs.display === 'contents' ? lift(k.kids) : [c];
+  });
+  for (const r of Object.values(T)) {
+    if (r.cs.display === 'contents' || !r.kids.some((c) => c.el && T[c.el]?.cs.display === 'contents')) continue;
+    r.kids = lift(r.kids);
+    for (const c of r.kids) if (c.el && T[c.el]) T[c.el].p = r.k;
+  }
+}
 const notes = [];
 const P = new G.Page();
 const MAP = {};            // site key → GHL id (for the comparison step)
@@ -169,11 +183,27 @@ function pseudoCss(sel, ps, ownerBox) {
   o.push(...visualCss(ps));
   return `${sel}{${o.join(';')}}`;
 }
-function decorCss(sel, d, ownerBox) {
+function decorCss(sel, d, ownerBox, v = 'd') {
   const b = B(d);
   const o = ['content:""', 'position:absolute', `left:${r2((b.x - ownerBox.x) / ownerBox.w * 100)}%`, `top:${r2((b.y - ownerBox.y) / ownerBox.h * 100)}%`, `width:${r2(b.w)}px`, `height:${r2(b.h)}px`, 'pointer-events:none', `z-index:${d.cs.zIndex && d.cs.zIndex !== 'auto' ? d.cs.zIndex : 0}`];
+  // a layer that covers its box (photo or overlay with inset:0): it covers it at every width, not at a measured size
+  if (Math.abs(b.x - ownerBox.x) < 2 && Math.abs(b.y - ownerBox.y) < 2 && Math.abs(b.w - ownerBox.w) < 2 && Math.abs(b.h - ownerBox.h) < 2) o.splice(2, 4, 'inset:0', 'width:100%', 'height:100%');
   o.push(...visualCss(d.cs));
+  // a photo laid out as a background (absolute <img>, object-fit): the box's background image
+  const img = decoImg(d, v);
+  if (img) {
+    const url = (cfg.images || {})[img.attrs.src] || absUrl(img.attrs.src);
+    const fit = img.cs.objectFit || 'fill';
+    o.push(`background-image:url("${url}")`, `background-size:${fit === 'cover' || fit === 'contain' ? fit : '100% 100%'}`, `background-position:${img.cs.objectPosition || '50% 50%'}`, 'background-repeat:no-repeat');
+    if (img !== d && n(img.cs.opacity) && n(img.cs.opacity) < 1) o.push(`opacity:${img.cs.opacity}`);
+  }
   return `${sel}{${o.join(';')}}`;
+}
+// the photo of a decoration: the <img> itself, or the only <img> of a wrapper that draws nothing else
+function decoImg(d, v = 'd') {
+  if (d.tag === 'img') return d.attrs.src ? d : null;
+  const els = d.kids.filter((c) => c.el).map((c) => rec(v, c.el)).filter((c) => c && visible(c));
+  return els.length === 1 && els[0].tag === 'img' && els[0].attrs.src && !d.kids.some((c) => c.text && c.text.trim()) ? els[0] : null;
 }
 
 // ——— Text: native HTML (inline tags kept, styles that differ from the parent in style="") ———
@@ -682,16 +712,29 @@ function fluidPad(k) {
   return { d: sides.map((y) => y.d).join(' '), m: sides.map((y) => y.m).join(' ') };
 }
 /** stretched by its parent (grid / flex with align-items stretch): the row's own stretch gives it its height */
-const stretched = (rr, v) => { const pa = rr.p && rec(v, rr.p); return !!pa && /flex|grid/.test(pa.cs.display || '') && alignOf(pa.cs.alignItems) === 'stretch' && !/column/.test(pa.cs.flexDirection || ''); };
+// a box with no content in the flow, only a photo laid out as its background (gallery tile, card photo)
+const photoOnly = (rr, v) => !flowKids(rr, v).length && absKids(rr, v).some((a) => decoImg(a, v));
+// stretched to the height of a sibling on the same line that has content (a lone cell, or cells that are all
+// photos, take their height from nothing: their own height is the site's)
+const stretched = (rr, v) => {
+  const pa = rr.p && rec(v, rr.p);
+  if (!pa || !/flex|grid/.test(pa.cs.display || '') || alignOf(pa.cs.alignItems) !== 'stretch' || /column/.test(pa.cs.flexDirection || '')) return false;
+  const b = B(rr);
+  return flowKids(pa, v).some((s) => s !== rr && B(s).y < b.b - 1 && B(s).b > b.y + 1 && !photoOnly(s, v));
+};
 /** minimum height: the one the site declares, or — for a box taller than its content that nothing stretches
  *  (fixed height) — its height, fluid from phone to computer. Otherwise none: the content gives the height. */
 function fluidMin(k) {
-  const get = (rr, v) => (siteMin(rr) || (tallerThanContent(rr, v) && !stretched(rr, v) && flowKids(rr, v).length ? r2(B(rr).h) : 0));
+  const get = (rr, v) => (siteMin(rr) || (tallerThanContent(rr, v) && !stretched(rr, v) && (flowKids(rr, v).length || photoOnly(rr, v) || emptyBox(rr)) ? r2(B(rr).h) : 0));
   return fluidOf(k, get) || ZERO;
 }
+// a box that holds nothing (a 1 px rule, a coloured block): its height is the site's
+const emptyBox = (rr) => !rr.kids.some((c) => c.el || (c.text && c.text.trim()));
 /** visuals, padding, height of a site box applied to a GHL column (desktop + mobile) */
 function boxStyle(id, r) {
   const padding = fluidPad(r.k), minH = fluidMin(r.k);
+  // GHL puts a 100 px drop placeholder in an empty column: not part of the page
+  if (emptyBox(r)) CSS.push(`#${id} .empty-slot{display:none !important}`);
   for (const v of ['d', 'm']) {
     const rr = rec(v, r.k); if (!rr || !visible(rr)) { if (v === 'm' && rr) CSSM.push('#' + id + '{display:none !important}'); continue; }
     const o = [...visualCss(rr.cs), 'box-sizing:border-box', 'padding:' + padding[v] + ' !important', 'min-height:' + minH[v]];
@@ -700,18 +743,42 @@ function boxStyle(id, r) {
 }
 function decorations(id, r) {
   const slots = ['::before', '::after'];
-  const deco = absKids(r, 'd').filter((a) => !textOf(a).trim() && !svgKids(a).length);
+  // layers of either view (a gradient shown on phones only is a layer too), in the site's order
+  const isDeco = (a, v) => !textOf(a, v).trim() && !svgKids(a).length;
+  const rm = rec('m', r.k);
+  const order = (k) => r.kids.findIndex((c) => c.el === k);
+  const keys = [...new Set([...absKids(r, 'd').filter((a) => isDeco(a, 'd')), ...(rm ? absKids(rm, 'm').filter((a) => isDeco(a, 'm')) : [])].map((a) => a.k))].sort((a, b) => order(a) - order(b));
+  const deco = keys.map((k) => rec('d', k) || rec('m', k));
+  const shownIn = (k) => ['d', 'm'].filter((v) => visible(rec(v, k)));
   const ps = [];
   if (r.before) ps.push(['before', r.before]);
   if (r.after) ps.push(['after', r.after]);
   const freeSlots = slots.filter((s) => !ps.some(([p]) => '::' + p === s));
   for (const [p, st] of ps) CSS.push(pseudoCss(`#${id}::${p}`, st));
-  deco.forEach((d, i) => {
-    const s = freeSlots[i];
-    if (!s) { notes.push(`Extra decoration dropped (no free pseudo-element): ${d.tag}.${d.cls} in ${r.tag}.${r.cls}`); return; }
-    for (const v of ['d', 'm']) { const dr = rec(v, d.k), rr = rec(v, r.k); if (!dr || !rr) continue; if (!visible(dr)) { if (v === 'm') mob(`#${id}${s}{display:none}`); continue; } (v === 'd' ? CSS : CSSM).push(decorCss(`#${id}${s}`, dr, B(rr))); }
+  // two layers never visible at the same width (desktop-only gradient, phone-only gradient) share a slot
+  const groups = [];
+  for (const d of deco) {
+    const vs = shownIn(d.k);
+    const g = groups.find((x) => !x.some((m) => shownIn(m.k).some((v) => vs.includes(v))));
+    if (g) g.push(d);
+    else if (groups.length < freeSlots.length) groups.push([d]);
+    else notes.push(`Extra decoration dropped (no free pseudo-element): ${d.tag}.${d.cls} in ${r.tag}.${r.cls}`);
+  }
+  groups.forEach((g, i) => {
+    const sel = `#${id}${freeSlots[i]}`;
+    for (const v of ['d', 'm']) {
+      const rr = rec(v, r.k); if (!rr) continue;
+      const m = g.find((x) => visible(rec(v, x.k)));
+      if (!m) { if (v === 'm') mob(`${sel}{display:none}`); else CSS.push(hideRule('d', sel)); continue; }
+      // another layer of the slot in the other view: its look is reset first
+      const reset = g.length > 1 && v === 'm' ? 'background:none;border:0;box-shadow:none;border-radius:0;opacity:1;filter:none;' : '';
+      (v === 'd' ? CSS : CSSM).push(decorCss(sel, rec(v, m.k), B(rr), v).replace('{', '{' + reset));
+    }
   });
-  if (deco.length || ps.length) CSS.push(`#${id}{position:relative;${r.cs.overflow === 'hidden' || r.cs.overflowX === 'hidden' ? 'overflow:hidden;' : ''}}#${id}>.inner{position:relative;z-index:1}`);
+  // a layer under the content (z-index < 0) is only drawn above the box's own background inside a stacking
+  // context: the site isolates the box (isolation:isolate), so does the copy
+  const under = deco.some((d) => n(d.cs.zIndex) < 0) || ps.some(([, st]) => n(st.zIndex) < 0);
+  if (deco.length || ps.length) CSS.push(`#${id}{position:relative;${under ? 'isolation:isolate;' : ''}${r.cs.overflow === 'hidden' || r.cs.overflowX === 'hidden' ? 'overflow:hidden;' : ''}}#${id}>.inner{position:relative;z-index:1}`);
 }
 
 /** Nested row for box `c`: one column per child if it is horizontal, otherwise a single column. */
@@ -775,6 +842,21 @@ function placeRow(row, c, cols, single) {
     const L = G2[v].lines;
     const stacked = L.length > 1 && L.every((li) => li.items.length === 1);
     const grid = /grid/.test(x.display || '');
+    // grid with a cell over several tracks (a large card next to two stacked ones): the site's grid as is,
+    // its columns in fr shares, its rows, each cell on its own tracks
+    const span = (q) => /span\s*([2-9]|\d\d)/.test(q || '');
+    if (grid && kids.some((it) => span(it.r.cs.gridRow) || span(it.r.cs.gridColumn))) {
+      const tracks = (t) => String(t || 'none').split(' ').filter(Boolean);
+      const rows = tracks(x.gridTemplateRows);
+      // rows that share a height set on the grid (lg:h-[680px] → 330px 330px): fr shares of that height
+      const rowsCss = /^[\d.]+px$/.test(rows[0] || '') && rows.every((t) => t === rows[0]) ? `repeat(${rows.length},minmax(0,1fr))` : rows.join(' ');
+      const gridH = rows.length > 1 && /^[\d.]+px$/.test(rows[0] || '') ? `;height:${r2(B(rc).h - pad(x).t - pad(x).b)}px` : '';
+      // desktop rules kept to desktop widths: the phone layout (another grid, or a stack) does not inherit them
+      const wrap = (css) => (v === 'd' ? `@media (min-width:${BP + 1}px){${css}}` : css);
+      R.push(wrap(`#${row.id}>.inner{display:grid !important;grid-template-columns:${fluidTracks(rc)} !important;grid-template-rows:${rowsCss} !important;column-gap:${both('col')[v]} !important;row-gap:${both('row')[v]} !important;width:100%;padding:0${gridH}}`));
+      for (const it of kids) R.push(wrap(`#${it.col.id}{grid-row:${it.r.cs.gridRow || 'auto'} !important;grid-column:${it.r.cs.gridColumn || 'auto'} !important;width:auto !important;max-width:none !important;min-width:0;margin:0 !important;min-height:0 !important;height:auto !important}`));
+      continue;
+    }
     const spaced = /space-between/.test(x.justifyContent || '') && !grid;
     // the gap in the "space-between" direction is free; otherwise the site's gap, fluid
     const colGap = spaced && (!x.columnGap || x.columnGap === 'normal') ? '0px' : both('col')[v], rowGap = both('row')[v];

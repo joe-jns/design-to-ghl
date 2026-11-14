@@ -267,6 +267,14 @@ function textIcon(e, r, ic, T) {
   if (mr && ms && visible(ms)) { const m = pos(mr, ms, 'm'); if (m.top !== d.top || m.w !== d.w) mob(`${T}::${ps}{top:${m.top}px;width:${m.w}px;height:${m.h}px}${flex ? `${T}{padding-left:${r2(m.w + m.gap)}px}` : ''}`); }
 }
 
+/** grid columns computed in px that fill the box (1fr, repeat(3,1fr)…) → fr shares, so the grid follows the width */
+function fluidTracks(rr) {
+  const t = String(rr.cs.gridTemplateColumns || '');
+  if (!/^[\d.]+px( [\d.]+px)*$/.test(t)) return t;
+  const w = t.split(' ').map(parseFloat), c = contentBox(rr), gap = n(rr.cs.columnGap) * (w.length - 1);
+  if (Math.abs(w.reduce((a, b) => a + b, 0) + gap - (c.r - c.x)) > 2) return t;
+  return w.map((x) => `minmax(0,${Math.round(x / w[0] * 1000) / 1000}fr)`).join(' ');
+}
 function listEl(r) {
   const c = r.cs, mr = rec('m', r.k);
   const lis = r.kids.filter((x) => x.el).map((x) => rec('d', x.el));
@@ -290,7 +298,7 @@ function listEl(r) {
   fontFamilyCss(e.id, li0.cs);
   const U = `#${e.id} :is(ul,ol)`, L = `#${e.id} :is(ul,ol)>li`;
   // list layout (grid, flex) copied as is, desktop then mobile
-  const lay = (rr) => { const x = rr.cs, o = [`display:${x.display}`, 'margin:0', 'padding:0', 'list-style:none']; for (const p of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns', 'gridAutoFlow']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); return o.join(';'); };
+  const lay = (rr) => { const x = rr.cs, o = [`display:${x.display}`, 'margin:0', 'padding:0', 'list-style:none']; for (const p of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns', 'gridAutoFlow']) if (x[p]) o.push(`${kebab(p)}:${p === 'gridTemplateColumns' ? fluidTracks(rr) : x[p]}`); return o.join(';'); };
   CSS.push(`#${e.id}>.text-output{padding:0 !important}${U}{${lay(r)}}`);
   if (mr) mob(`${U}{${lay(mr)}}`);
   const liCss = (li) => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `line-height:${lh(x)}px`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
@@ -358,7 +366,8 @@ function action(r) {
   return { action: 'none' };
 }
 // text on a single line on the site (content height < 1.5 line-height)
-const singleLine = (r) => { const p = pad(r.cs), d = borders(r.cs); return r.box[3] - p.t - p.b - d.t - d.b < 1.5 * lh(r.cs); };
+// one line on the site, or only lines ended by <br> (a text sized to its content: never re-wrapped by a sub-pixel)
+const singleLine = (r) => { const p = pad(r.cs), d = borders(r.cs); const brs = (String(r.html || '').match(/<br\s*\/?>/gi) || []).length; return r.box[3] - p.t - p.b - d.t - d.b < (brs + 1.5) * lh(r.cs); };
 function buttonEl(r) {
   const c = r.cs, mr = rec('m', r.k);
   const e = P.make('button', r.cls.split(' ')[0] || 'button');
@@ -590,12 +599,14 @@ function tallerThanContent(rr, v) {
   const bottom = Math.max(...kids.map((k) => B(k).b + n(k.cs.marginBottom)));
   return B(rr).b - borders(rr.cs).b - pad(rr.cs).b - bottom > 2;
 }
+/** min-height declared by the site in px (0 if none) */
+const siteMin = (rr) => (/px$/.test(rr.cs.minHeight || '') ? r2(n(rr.cs.minHeight)) : 0);
 /** visuals, padding, height of a site box applied to a GHL column (desktop + mobile) */
 function boxStyle(id, r) {
   for (const v of ['d', 'm']) {
     const rr = rec(v, r.k); if (!rr || !visible(rr)) { if (v === 'm' && rr) CSSM.push(`#${id}{display:none !important}`); continue; }
     const p = pad(rr.cs), b = B(rr);
-    const o = [...visualCss(rr.cs), 'box-sizing:border-box', `padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px !important`, v === 'm' && !tallerThanContent(rr, v) ? 'min-height:0' : `min-height:${r2(b.h)}px`];
+    const o = [...visualCss(rr.cs), 'box-sizing:border-box', `padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px !important`, v === 'm' && !tallerThanContent(rr, v) ? `min-height:${siteMin(rr)}px` : `min-height:${r2(b.h)}px`];
     (v === 'd' ? CSS : CSSM).push(`#${id}{${o.join(';')}}#${id}>.inner{min-height:0}`);
   }
 }
@@ -658,6 +669,7 @@ function placeRow(row, c, cols, single) {
     const kids = cols.map((x) => ({ ...x, r: rec(v, x.k) })).filter((x) => visible(x.r));
     const L = visualLines(kids.map((x) => x.r), v);
     R.push(`#${row.id}>.inner{display:flex !important;flex-direction:row !important;flex-wrap:wrap !important;align-items:flex-start !important;width:100%;padding:0}`);
+    if (L.length > 1 && L.every((li) => li.items.length === 1)) R.push(`#${row.id}>.inner{flex-direction:column !important;flex-wrap:nowrap !important}`);
     // row that scrolls horizontally on the site (carousel): a single scrolling line, snapping on each cell
     if (/auto|scroll/.test(rc.cs.overflowX || '') || /\s(auto|scroll)$/.test(rc.cs.overflow || '')) R.push(`#${row.id}>.inner{flex-wrap:nowrap !important;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}#${row.id}>.inner::-webkit-scrollbar{display:none}${cols.map((x) => `#${x.col.id}`).join(',')}{flex:none !important;scroll-snap-align:start}`);
     // fixed width on the site (same width on desktop and mobile: pill, icon) → px; otherwise a share of the
@@ -695,7 +707,8 @@ function imageEl(r) {
   CSS.push(`#${e.id}{${visualCss(r.cs).join(';')}}`);
   // phone: proportions measured on the site (auto height → right at every phone width)
   const mr = rec('m', r.k);
-  if (mr && visible(mr)) { const mb = B(mr); if (mb.w > 0 && mb.h > 0 && (Math.abs(mb.w - B(r).w) > 2 || Math.abs(mb.h - B(r).h) > 2)) mob(`#${e.id} img{height:auto !important;aspect-ratio:${r2(mb.w)}/${r2(mb.h)};object-fit:${mr.cs.objectFit || 'cover'}}`); }
+  if (mr && visible(mr)) { const mb = B(mr); const nat = r.natural, fixedH = nat && /cover|contain/.test(mr.cs.objectFit || '') && Math.abs(mb.w / mb.h - nat[0] / nat[1]) > 0.02 * (nat[0] / nat[1]);
+    if (mb.w > 0 && mb.h > 0 && (Math.abs(mb.w - B(r).w) > 2 || Math.abs(mb.h - B(r).h) > 2)) mob(fixedH ? `#${e.id} img{width:100% !important;height:${r2(mb.h)}px !important;object-fit:${mr.cs.objectFit}}` : `#${e.id} img{height:auto !important;aspect-ratio:${r2(mb.w)}/${r2(mb.h)};object-fit:${mr.cs.objectFit || 'cover'}}`); }
   return e;
 }
 function cssSelector(k) {
@@ -743,7 +756,7 @@ function section(r, name) {
     const rr = rec(v, r.k); if (!rr) continue;
     if (!visible(rr)) { (v === 'd' ? CSS : CSSM).push(hideRule(v, `#${s.id}`)); continue; }
     const p = pad(rr.cs), b = B(rr);
-    (v === 'd' ? CSS : CSSM).push(`#${s.id}{${[...visualCss(rr.cs, { noBackground: true }), 'box-sizing:border-box', v === 'm' ? 'min-height:0' : `min-height:${r2(b.h)}px`].join(';')}}#${col.id}{padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px !important;box-sizing:border-box}`);
+    (v === 'd' ? CSS : CSSM).push(`#${s.id}{${[...visualCss(rr.cs, { noBackground: true }), 'box-sizing:border-box', v === 'm' ? `min-height:${siteMin(rr)}px` : `min-height:${r2(b.h)}px`].join(';')}}#${col.id}{padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px !important;box-sizing:border-box}`);
     // site block narrower than the screen (e.g. a 760 px centred <main>): centred column, same max width
     const Vw = v === 'd' ? VD.width : VM.width;
     if (b.w < Vw - 2) {
@@ -765,6 +778,8 @@ function section(r, name) {
   P.sections.push({ id: s.id, metaData: s, elements: [...new Set([row, col, ...ALL])], sequence: P.sections.length, general: { colors: [], fontsForPreview: [], rootVars: {}, sectionStyles: '', customFonts: [] } });
   // fixed position (mobile bar)
   for (const v of ['d', 'm']) { const rr = rec(v, r.k); if (rr && visible(rr) && rr.cs.position === 'fixed') (v === 'd' ? CSS : CSSM).push(`#${s.id}{position:fixed !important;left:${rr.cs.left || 0};right:${rr.cs.right || 0};bottom:${rr.cs.bottom || 0};z-index:${rr.cs.zIndex || 50};min-height:0}`); }
+  // header laid over the next block (position:absolute at the top of the page): stays over it, transparent
+  for (const v of ['d', 'm']) { const rr = rec(v, r.k); if (rr && visible(rr) && rr.cs.position === 'absolute' && B(rr).y < 2) (v === 'd' ? CSS : CSSM).push(`#${s.id}{position:absolute !important;top:0;left:0;right:0;z-index:${n(rr.cs.zIndex) || 10};background:transparent !important;min-height:0}`); }
   return s;
 }
 // element visible on mobile only: the mobile capture is read as if it were the desktop one

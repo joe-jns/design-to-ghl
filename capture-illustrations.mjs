@@ -21,6 +21,7 @@ const code = `async (page) => {
   const browser = page.context().browser();
   const ctx = browser ? await browser.newContext({ deviceScaleFactor: 2, viewport: { width: ${width}, height: 900 } }) : null;
   const p = ctx ? await ctx.newPage() : await page.context().newPage();
+  await p.emulateMedia({ reducedMotion: 'reduce' }); // final state, no entrance animation
   if (!ctx) {
     const cdp = await page.context().newCDPSession(p);
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: ${width}, height: 900, deviceScaleFactor: 2, mobile: false });

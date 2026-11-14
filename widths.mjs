@@ -32,6 +32,7 @@ const code = `async (page) => {
   for (const w of ${JSON.stringify(widths)}) {
     for (const [k, url] of [['site', ${JSON.stringify(sourceUrl(cfg))}], ['ghl', ${JSON.stringify(preview)} + '?t=' + Date.now()]]) {
       const p = await page.context().newPage();
+      await p.emulateMedia({ reducedMotion: 'reduce' }); // same final state as the capture
       await p.setViewportSize({ width: w, height: 900 });
       await p.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
       await p.addStyleTag({ content: '::-webkit-scrollbar{display:none}html{scrollbar-width:none}' });

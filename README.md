@@ -1,92 +1,210 @@
 # design-to-ghl
 
-Turn an existing website (live URL or local HTML file) or a Figma frame into a **GoHighLevel** funnel or website
-page made of **native GHL blocks** — headings, paragraphs, buttons, images, lists, SVG icons, rows and columns
-you can keep editing by hand in the GHL builder. Custom CSS is used only as a supplement, Custom Code only when
-something truly can't be native (e.g. a form from another account).
+Turn an existing website (a live URL or a local HTML file) or a Figma frame into a **GoHighLevel** funnel or
+website page built from **native GHL blocks**: headings, paragraphs, buttons, images, bullet lists, SVG icons,
+rows and columns. You can keep editing every block by hand in the GHL builder afterwards.
 
-It works with white-label GHL accounts too (set your own app URL).
+![Source site next to the GHL page built from native blocks](docs/compare-desktop.jpg)
 
-> Unofficial tool. It drives the GHL builder through the same private endpoints the builder uses. They are not a
-> public API and can change without notice. Work on a test funnel first; nothing is ever published by this tool.
+It works with white-label GHL accounts too: you set your own app URL.
+
+> **Unofficial tool.** It drives the GHL builder through the same private endpoints the builder itself uses.
+> They are not a public API and can change without notice. Try it on a test funnel first. The tool never
+> publishes anything: you review the page in preview and publish it yourself.
+
+## Why
+
+Rebuilding a designed page in the GHL builder by hand takes hours, and pasting the site's code into a Custom
+HTML block gives you a page nobody can edit in GHL. design-to-ghl rebuilds the page the way you would do it by
+hand: native blocks for the content, and some Custom CSS for what the builder has no setting for (exact font
+sizes, gaps, radii, phone layout). It then checks the result against the source, at desktop and phone widths.
 
 ## How it works
 
-1. **Capture** — the source page is opened in a browser at 1440 px (desktop) and 390 px (mobile); every element is
-   recorded with its box and computed styles.
-2. **Convert** — the DOM is mapped to native GHL blocks: top-level blocks become sections, horizontal boxes become
-   rows of columns (widths in %, so the page stays fluid), text becomes headings/paragraphs with their own font,
-   size, colour and line height per view, links that look like buttons become native buttons (anchors scroll to
-   sections), `<dialog>` becomes native popups. Placement keeps the *intent* of the site (centred → auto margins,
-   max-width → same max-width), so it is right at every width, not only at the two measured ones.
-   **Nothing is ever positioned with a measured offset** (no "left 258 px, top 23 px" to hit the pixel): rows use
-   the site's own direction, justification, alignment and gaps, cells share the width like the site's grid
-   tracks, content pushed to the bottom of a box stays there through flex alignment. Spacings and font sizes are
-   responsive: a real site is also measured at 1024 px — a value that stays the same from 1024 to 1440 stays
-   fixed on large screens (like the site), one that changes follows the width (`clamp()` + `vw`); phones keep the
-   site's phone values. A Figma frame (one drawn width) goes smoothly from its phone value to its desktop value.
-3. **Upload** — fonts and local images go to a Media folder named after the site; the page uses their Media URLs.
-4. **Push** — the page is created if needed, sent with the builder's autosave, then saved once in the editor so
-   GHL compiles its CSS.
-5. **Compare** — the GHL preview is screenshotted at both widths and compared with the source, block by block and
-   pixel by pixel; a summary tells you what to check.
+```
+ source page                            GHL
+ ───────────                            ───
+ URL / local HTML ─┐
+                   ├─► 1 capture ─► 2 convert ─► 3 upload ─► 4 push ─► 5 compare
+ Figma frame ──────┘   (browser)    (blocks +    (fonts,    (autosave   (screenshots,
+   (rendered to HTML     1440 / 390   Custom CSS)  images →   + one       per-block and
+    first)               / 1024 px)                Media)     editor save) pixel diff)
+```
 
-A Figma frame goes through the same chain: it is first turned into a local HTML page (auto layout → flexbox), then
-captured like any site.
+### 1. Capture
+
+The source page is opened in a real browser (Playwright) at **1440 px** (desktop) and **390 px** (phone), and
+also at **1024 px** for real sites. For every element the capture records its box, its computed styles, its
+text and its links. Images, inline SVG icons, `::before`/`::after` decorations and `<dialog>` windows are
+recorded too.
+
+### 2. Convert
+
+The DOM is mapped to the GHL page format:
+
+| On the site | In GHL |
+|---|---|
+| top-level blocks (`header`, `section`, `footer`…) | sections |
+| a box whose children sit side by side | a row with one column per child |
+| `h1`–`h6`, paragraphs, inline text | native heading / paragraph blocks (inline bold, italic, links and colours kept) |
+| links and buttons that look like buttons | native buttons with an action: `#anchor` → scroll to that section, `tel:` → call, `mailto:` → email, URL → open |
+| `ul` / `ol` | native bullet list, with the site's own SVG bullets |
+| `img` | native image (uploaded to your Media library) |
+| inline `svg` | native SVG block |
+| `<dialog>` | native popup, opened by its buttons |
+| element visible on only one device | GHL's own "hide on mobile" / "hide on desktop" setting |
+| an embedded form from another tool | the only Custom Code block (GHL's form block only shows forms of the sub-account) |
+
+The values the GHL builder has no setting for (exact font size and line height, letter spacing, gaps, radii,
+shadows, phone-only layout) go into the page's **Custom CSS**, never into the tracking code. The rules target
+the blocks by their id, so you can still change a block in the builder.
+
+### Placement: the intent of the site, not its pixels
+
+The tool never places a block with a measured offset (no "left 258 px, top 23 px" to hit the pixel). Such a
+page only looks right at the exact width it was measured at. Instead, it rebuilds the layout the way the site
+was built:
+
+- **Rows** keep the site's direction, `justify-content`, `align-items`, `flex-wrap` and gaps. Cells of a grid
+  share the width like the grid tracks (`1fr 1fr` → two halves). Cells sized by their content stay sized by
+  their content and never shrink below their longest word.
+- **Stacked blocks** use the margins the site declares (`margin-top: 24px`). A measured distance is only used
+  when nothing in the CSS explains it (for example a wrapper that was removed), and then it is rounded.
+- **Alignment**: a centred block gets auto margins, a block on the right gets an auto left margin, and a block
+  with a `max-width` keeps that `max-width`. Content pushed to the bottom of a box (`align-items: flex-end`)
+  stays at the bottom through flex alignment, not a top margin.
+- **Heights** come from the content. Only a `min-height` declared by the site, or a fixed height (an image
+  with `object-fit: cover`), is kept.
+
+### Responsive values
+
+Spacings, paddings, gaps and font sizes come from the site's own values, measured at each width:
+
+- **Real sites** (captured at 1024 px too): a value that is the same at 1024 and 1440 px stays fixed on
+  computers and tablets, like on the site. A value that changes between them follows the width with
+  `clamp(min, a + b·vw, max)`. It is exact at both measured widths and never goes beyond them. On phones, the
+  site's phone values apply.
+- **Figma frames** (drawn at one width, usually with a separate phone frame): each value goes smoothly from its
+  phone value to its desktop value.
+
+The demo page in this repo ends up with the same height as the source at 360, 390, 430, 600, 768, 1024, 1280,
+1440 and 1920 px (within 1 px), with no horizontal overflow. 0.12 % of pixels differ at 1440 px and 0.08 % at
+390 px (text anti-aliasing).
+
+<p align="center"><img src="docs/compare-mobile.jpg" alt="Phone: source site next to the GHL page" width="520"></p>
+
+### 3. Upload
+
+Local images and the site's web fonts are uploaded to a Media folder named after the site. The page then uses
+their Media URLs, so nothing depends on the old site.
+
+### 4. Push
+
+The page is created if needed (funnel step or website page), sent with the builder's autosave, then opened
+once in the editor and saved, so that GHL compiles its CSS. Your session is the one of the logged-in browser.
+The tool never asks for, stores or prints a token.
+
+### 5. Compare
+
+The GHL preview (`https://<your domain>/preview/<pageId>`) is screenshotted at both widths and compared with
+the source, block by block and pixel by pixel. `summary.md` gives you the preview link, the fidelity, the
+block counts and the list of things to check, such as buttons without an action or forms to replace.
+
+## Your manual edits are never overwritten
+
+The point of native blocks is that you keep editing the page in GHL. So:
+
+- **Every push is guarded.** Before writing, the live page is read back and compared with the page as it was
+  right after the last push (`last-push.json`). If someone edited it in GHL since then, nothing is sent:
+  `retouch diff` lists their changes. `push --overwrite` overrides the guard, so only use it on purpose. A
+  backup of the live page is always saved before writing (`work/<config>/backups/`).
+- **Small changes go through `retouch`**, which starts from the live page instead of regenerating it:
+
+```bash
+node design-to-ghl.mjs my-site.json retouch read       # live page → ghl-current.json + ghl-edit.json
+# edit ghl-edit.json (helpers in lib/retouch.mjs: byText, byId, replaceText, buttonAction, addCss)
+node design-to-ghl.mjs my-site.json retouch edit-diff  # what will change
+node design-to-ghl.mjs my-site.json retouch send       # refused if the page changed in GHL meanwhile
+```
 
 ## Requirements
 
 - Node.js 22 or newer
-- Python 3 with Pillow (`pip install pillow`) for the pixel comparison
-- A GHL account (agency or sub-account access to the target sub-account)
-- For Figma sources: a Figma personal access token (read-only "File content")
+- Python 3 with Pillow (`pip install pillow`), for the pixel comparison
+- A GHL account with access to the target sub-account
+- For Figma sources: a Figma personal access token with read-only "File content" access
 
 ```bash
 git clone https://github.com/joe-jns/design-to-ghl
 cd design-to-ghl
 npm install
-npx playwright install chromium   # or set DTG_CHANNEL=chrome / msedge to use an installed browser
+npx playwright install chromium   # or set DTG_CHANNEL=chrome / msedge to use a browser you already have
 ```
 
 ## Quick start (demo page)
 
-The repo ships a small demo landing page (`examples/demo-site/`, a fictional coffee roaster, CC0 photos).
+The repo ships a small demo landing page (`examples/demo-site/`): a fictional coffee roaster with CC0 photos.
+
+1. In GHL, create (or pick) a sub-account and connect a domain to funnels, so that previews work.
+2. Copy the example config and fill in three values:
 
 ```bash
 cp examples/demo.json my-demo.json
-# edit my-demo.json: locationId (the id after /v2/location/ in your GHL app URL), previewDomain, appUrl if white-label
+```
+
+```jsonc
+{
+  "locationId": "…",              // the id after /v2/location/ in your GHL app URL
+  "previewDomain": "go.example.com", // a domain connected to funnels in that sub-account
+  "appUrl": "https://app.gohighlevel.com" // or your white-label app URL
+}
+```
+
+3. Run the whole chain:
+
+```bash
 node design-to-ghl.mjs my-demo.json go
 ```
 
-The first time, a browser window opens on GHL: log in once (the session is kept in `~/.design-to-ghl/profile`).
-`go` then runs the whole chain and ends with `work/my-demo/summary.md`: preview link, desktop/mobile fidelity,
-block counts, and anything left to do (for example buttons without an action).
+The first time, a browser window opens on GHL: log in once. The session is kept in
+`~/.design-to-ghl/profile`. `go` then captures, converts, uploads, creates the funnel "design-to-ghl demo",
+pushes the page, compares it and writes `work/my-demo/summary.md`.
 
-To create a config by answering questions instead: `node design-to-ghl.mjs my-site.json init`.
+To build a config by answering questions instead: `node design-to-ghl.mjs my-site.json init`.
+
+## Your own site
+
+```bash
+node design-to-ghl.mjs acme.json init     # source = https://acme.com, funnel or website, sub-account…
+node design-to-ghl.mjs acme.json go
+```
+
+Then open the preview link from `work/acme/summary.md`, check the page on desktop and on a phone, and publish
+it from GHL when you are happy with it.
 
 ## Config
 
-One JSON file per page. Its working files go to `work/<config name>/` (git-ignored).
+One JSON file per page. Its working files go to `work/<config name>/`, which is git-ignored.
 
 | key | meaning |
 |---|---|
 | `source` | `"url"` (live site or local HTML) or `"figma"` |
 | `url` | `https://…`, `file:///…`, or a path relative to the config file |
-| `figma` | `{ "file": "<file key or link>", "node": "<frame id, e.g. 12:34>" }` — optional `mobileNode`, `autoMobile` |
-| `mode` | `"native"` (default) or `"code"` (the site's own HTML/CSS in Custom HTML blocks — fallback) |
+| `figma` | `{ "file": "<file key or link>", "node": "<frame id, e.g. 12:34>" }`, optional `mobileNode`, `autoMobile` |
+| `mode` | `"native"` (default) or `"code"` (the site's own HTML/CSS in Custom HTML blocks, as a fallback) |
 | `type` | `"funnel"` or `"website"` |
 | `appUrl` | GHL app URL, default `https://app.gohighlevel.com` (white-label: your own) |
 | `locationId` | sub-account id |
-| `site` | funnel / website name, also the Media folder name (`mediaFolder` to override) |
+| `site` | funnel / website name, also the Media folder name (set `mediaFolder` to override) |
 | `page` | page name |
-| `previewDomain` | domain connected to this funnel/website in GHL, used for `/preview/<pageId>` comparisons |
-| `funnelId`, `pageId` | filled automatically after the first push |
-| `images` | source file → GHL Media URL, filled by `upload --merge` |
+| `previewDomain` | domain connected to this funnel/website in GHL, used for the `/preview/<pageId>` comparison |
+| `funnelId`, `pageId` | filled in automatically after the first push |
+| `images` | source file → GHL Media URL, filled in by `upload --merge` |
 | `buttons` | (Figma sources) button label → action: `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail` |
 | `designWidth` | for designs drawn at a fixed width (e.g. 1440): scaled between phone and that width, centred above it |
 | `desktopWidth`, `dialogTriggers`, `scope`, `fontRenames`, `nativeBlocks`, `headings` | advanced, see the source of each step |
 
-Secrets never go in the config: the GHL session comes from the logged-in browser, the Figma token from the
+Secrets never go in the config. The GHL session comes from the logged-in browser, and the Figma token from the
 `FIGMA_TOKEN` environment variable or a `.env` file.
 
 ## Steps
@@ -111,36 +229,16 @@ run <script.js>          run a generated browser script (standalone Playwright)
 ```
 
 Browser steps generate a script in the working directory and print how to run it:
-`node design-to-ghl.mjs <cfg> run <script.js>`, or, from Claude Code with the Playwright MCP,
+`node design-to-ghl.mjs <cfg> run <script.js>`. From Claude Code with the Playwright MCP, use
 `browser_run_code_unsafe(filename = <script.js>)` while `node design-to-ghl.mjs <cfg> serve` runs.
 
-Environment: `DTG_HEADLESS=1` (no window, the login must already be in the profile), `DTG_PROFILE=<dir>`,
-`DTG_CHANNEL=chrome|msedge`, `FIGMA_TOKEN`, `PYTHON` (python executable).
+Environment variables:
 
-## Your manual edits are never overwritten
-
-The point of native blocks is that you keep editing the page in GHL. So:
-
-- **Every push is guarded.** Before writing, the live page is read back and compared with the page as it was right
-  after the last push (`last-push.json`). If someone edited it in GHL since, nothing is sent; `retouch diff` lists
-  the changes. `push --overwrite` overrides it — only do that on purpose. A backup of the live page is always saved
-  before writing (`work/<cfg>/backups/`).
-- **Small changes go through `retouch`**, starting from the live page instead of regenerating it:
-
-```bash
-node design-to-ghl.mjs my-site.json retouch read       # live page → ghl-current.json + ghl-edit.json
-# change ghl-edit.json (helpers in lib/retouch.mjs: byText, byId, replaceText, buttonAction, addCss)
-node design-to-ghl.mjs my-site.json retouch edit-diff  # check what will change
-node design-to-ghl.mjs my-site.json retouch send       # refused if the page changed in GHL meanwhile
-```
-
-## Mobile
-
-The mobile layout comes from the source at 390 px. For a Figma frame (usually desktop only) general rules are
-applied: rows that don't fit are stacked, icon + label pairs and short words stay on one line, large text is
-scaled, fixed widths become 100 %. A sibling frame named "mobile" (or ≤ 480 px wide) is used instead when present.
-
-Sections that exist only on one device use GHL's own visibility settings (hide on mobile / hide on desktop).
+- `DTG_HEADLESS=1`: no browser window; the login must already be in the profile.
+- `DTG_PROFILE=<dir>`: where the browser profile is kept.
+- `DTG_CHANNEL=chrome|msedge`: use a browser you already have.
+- `FIGMA_TOKEN`: your Figma token, for Figma sources.
+- `PYTHON`: the Python executable to use.
 
 ## Figma (beta)
 
@@ -148,16 +246,27 @@ Sections that exist only on one device use GHL's own visibility settings (hide o
 { "source": "figma", "figma": { "file": "https://www.figma.com/design/<key>/…?node-id=12-34", "node": "12:34" } }
 ```
 
-Auto layout becomes flexbox (direction, gap, padding, alignment, wrap, hug/fill/fixed sizing), fills (solid,
-gradients, images), strokes, radii, shadows and blurs are kept, text keeps its styled runs, vectors and icons
-become SVG, layers named `Button…`/`CTA…` become native buttons. Fonts are taken from Google Fonts.
-Tested on a fixture shaped like the real API (`test/fixtures/figma/`); not yet on many real files — reports welcome.
-Not supported yet: rotated layers, blend modes, image-fill opacity, lists and links inside text.
+The frame is first rendered to a local HTML page, then goes through the same chain as a site.
 
-## Claude Code skill
+What is kept:
+- Auto layout becomes flexbox: direction, gap, padding, alignment, wrap, and hug / fill / fixed sizing.
+- Fills (solid, gradients, images), strokes, radii, shadows and blurs.
+- Text, with its styled runs. Fonts are taken from Google Fonts.
+- Vectors and icons, as SVG.
+- Layers named `Button…` or `CTA…` become native buttons.
 
-`skill/design-to-ghl/SKILL.md` lets Claude Code drive the tool (`/design-to-ghl <url or Figma link>`).
-Install it with:
+A sibling frame named "mobile" (or ≤ 480 px wide) is used for phones. Without one, general rules apply: rows
+that don't fit are stacked, large text is scaled down, and fixed widths become 100 %.
+
+Tested on a fixture shaped like the real API (`test/fixtures/figma/`, run `node test/figma-check.mjs`), but not
+yet on many real files, so reports are welcome. Not supported yet: rotated layers, blend modes, image-fill
+opacity, lists and links inside text.
+
+## Use it from Claude Code
+
+`skill/design-to-ghl/SKILL.md` lets Claude Code drive the tool: `/design-to-ghl <url or Figma link>`. The skill
+carries the rules: native blocks first, nothing invented, nothing published, manual edits never overwritten,
+and no measured positioning. Install it with:
 
 ```bash
 mkdir -p ~/.claude/skills && cp -r skill/design-to-ghl ~/.claude/skills/
@@ -165,13 +274,26 @@ mkdir -p ~/.claude/skills && cp -r skill/design-to-ghl ~/.claude/skills/
 
 ## What to expect
 
-- Exact on the two measured widths in most sections; check the `summary.md` list and the screenshots.
-- Forms are not converted (GHL's form block only reads forms of the sub-account): an iframe of another form becomes
-  the only Custom Code block. Replace it with a GHL form if you can.
-- Site scripts and tracking pixels are never copied; the report lists them.
-- Buttons get their action from the source link (`#section` → scroll, `tel:`, `mailto:`, URLs). Links to `#` are
-  listed as "button without action".
+- Very close at every width on sites built with ordinary CSS (flex, grid, margins, media queries). Always look
+  at the screenshots too, not only at the numbers.
+- Forms are not converted, because GHL's form block only reads forms of the sub-account. An iframe of another
+  form becomes the only Custom Code block: replace it with a GHL form.
+- Site scripts, animations and tracking pixels are never copied. The report lists them.
+- Buttons get their action from the source link. Links to `#` are listed as "button without action".
+- GHL switches to its phone layout below 768 px. A site whose own breakpoint is elsewhere (900 px, for
+  example) will differ between the two breakpoints.
+
+## Troubleshooting
+
+| Message | What to do |
+|---|---|
+| `no GHL session` | log into your GHL app in the window that opens, then run the step again |
+| `HTTP 401` | the session expired: reload the GHL app, log in again |
+| `HTTP 403 / 404` | check `locationId` (the id after `/v2/location/`), `funnelId`, `pageId` |
+| `editor did not load` | GHL is rate-limiting or slow: wait a few minutes and run `push` again |
+| `page edited in GHL since the last push` | the guard did its job: `retouch diff` shows what changed |
+| preview answers HTTP 404 | `previewDomain` must be a domain connected to funnels/websites in that sub-account |
 
 ## License
 
-MIT — see `LICENSE`. The demo photos are CC0 (`examples/demo-site/CREDITS.md`).
+MIT, see `LICENSE`. The demo photos are CC0 (`examples/demo-site/CREDITS.md`).

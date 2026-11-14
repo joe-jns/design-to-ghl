@@ -181,6 +181,8 @@ const INLINE_PROPS = ['marginLeft', 'marginRight', 'marginTop', 'marginBottom', 
 const kebab = (p) => p.replace(/^webkit/, '-webkit').replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function absUrl(u) { try { return new URL(u, cap.url).href; } catch { return u; } }
+const localSource = /^(file:|https?:\/\/(127\.0\.0\.1|localhost)[:/])/.test(cap.url || '');
+const linkUrl = (u) => (/^(#|mailto:|tel:)/.test(u) || (localSource && !/^https?:/.test(u)) ? u : absUrl(u));
 // sel = CSS selector of this level (for mobile fixes of inline tags)
 function htmlOf(r, parentCs, v = 'd', sel = null) {
   let s = '';
@@ -197,17 +199,18 @@ function htmlOf(r, parentCs, v = 'd', sel = null) {
       if (p === 'display') { if (a && a !== 'inline') st.push(`display:${a}`); continue; }
       if (/^margin/.test(p)) { if (a && n(a)) st.push(`${kebab(p)}:${a}`); continue; }
       if (a === undefined) { if (UA && p === 'textDecorationLine') st.push('text-decoration:none'); continue; }
-      if (a !== b || (UA && /^(fontStyle|fontWeight|fontSize|color|textDecorationLine)$/.test(p))) {
+      if (/^(fontStyle|fontWeight)$/.test(p) && String(a) === String(b)) continue;
+      if (a !== b || (UA && /^(fontSize|color|textDecorationLine)$/.test(p))) {
         // size relative to the parent text (follows the native mobile size); letter spacing likewise
         if (p === 'fontSize') { st.push(`font-size:${r2(n(a) / n(parentCs.fontSize) * 1000) / 1000}em`); continue; }
         if (p === 'lineHeight') { if (a !== 'normal') st.push(`line-height:${r2(n(a) / n(k.cs.fontSize) * 1000) / 1000}`); continue; }
         st.push(`${p === 'textDecorationLine' ? 'text-decoration' : kebab(p)}:${a}`);
       }
     }
-    if (UA && !k.cs.fontStyle) st.push(`font-style:${parentCs.fontStyle || 'normal'}`);
     if (k.cs.borderTopLeftRadius) st.push(`border-radius:${k.cs.borderTopLeftRadius}`);
-    const tag = k.tag === 'a' ? 'a' : /^(b|strong|em|i|s|u|sup|sub|small|code|mark|del)$/.test(k.tag) ? k.tag : 'span';
-    const href = k.tag === 'a' && k.attrs.href ? ` href="${absUrl(k.attrs.href)}"` : '';
+    const notItalic = /^(em|i)$/.test(k.tag) && !/italic|oblique/.test(k.cs.fontStyle || ''), notBold = /^(b|strong)$/.test(k.tag) && n(k.cs.fontWeight) < 600;
+    const tag = k.tag === 'a' ? 'a' : notItalic || notBold ? 'span' : /^(b|strong|em|i|s|u|sup|sub|small|code|mark|del)$/.test(k.tag) ? k.tag : 'span';
+    const href = k.tag === 'a' && k.attrs.href ? ` href="${linkUrl(k.attrs.href)}"` : '';
     rank[tag] = (rank[tag] || 0) + 1;
     const here = sel ? `${sel}>${tag}:nth-of-type(${rank[tag]})` : null;
     // different relative size on mobile (e.g. "297 €": 56/16 on desktop, 44/15 on mobile): targeted mobile rule
@@ -231,6 +234,8 @@ const fontFamilyCss = (id, c) => { const f = firstFamily(c.fontFamily); if (f !=
 const lhRatio = (c) => Math.round(lh(c) / n(c.fontSize) * 10000) / 10000;
 /** font size of a site element, fluid from phone to computer */
 const fluidFont = (r) => fluidOf(r.k, (x) => n(x.cs.fontSize)) || fluid(n(r.cs.fontSize), n(r.cs.fontSize), VT ? null : undefined);
+/** colour of the first link inside a site element (null if none) */
+function linkColor(r, v = 'd') { for (const c of r.kids) { if (!c.el) continue; const k = rec(v, c.el); if (!k) continue; if (k.tag === 'a') return k.cs.color; const sub = linkColor(k, v); if (sub) return sub; } return null; }
 function textEl(r) {
   const c = r.cs, mr = rec('m', r.k);
   const tag = /^h[1-6]$/.test(r.tag) ? r.tag : 'p';
@@ -242,7 +247,7 @@ function textEl(r) {
   e.extra.desktopFontSize = G.px(n(c.fontSize));
   e.extra.mobileFontSize = G.px(mr ? n(mr.cs.fontSize) : n(c.fontSize));
   Object.assign(e.styles, {
-    color: { value: c.color }, boldTextColor: { value: c.color }, italicTextColor: { value: c.color }, underlineTextColor: { value: c.color }, linkTextColor: { value: c.color },
+    color: { value: c.color }, boldTextColor: { value: c.color }, italicTextColor: { value: c.color }, underlineTextColor: { value: c.color }, linkTextColor: { value: linkColor(r) || c.color },
     fontWeight: { value: String(c.fontWeight), desktop: String(c.fontWeight) },
     letterSpacing: { value: String(ls(c)), unit: 'px' },
     lineHeight: { value: r2(lh(c) / n(c.fontSize) * 1000) / 1000, unit: 'em' },
@@ -326,7 +331,7 @@ function listEl(r) {
   e.extra.mobileFontSize = G.px(mli0 ? n(mli0.cs.fontSize) : n(li0.cs.fontSize));
   e.extra.itemSpacing = { value: 0, unit: 'px' };
   Object.assign(e.styles, {
-    color: { value: li0.cs.color }, boldTextColor: { value: li0.cs.color }, italicTextColor: { value: li0.cs.color }, linkTextColor: { value: li0.cs.color }, iconColor: { value: li0.cs.color },
+    color: { value: li0.cs.color }, boldTextColor: { value: li0.cs.color }, italicTextColor: { value: li0.cs.color }, linkTextColor: { value: linkColor(li0) || li0.cs.color }, iconColor: { value: li0.cs.color },
     fontWeight: { value: String(li0.cs.fontWeight) }, lineHeight: { value: r2(lh(li0.cs) / n(li0.cs.fontSize) * 1000) / 1000, unit: 'em' },
     letterSpacing: { value: String(ls(li0.cs)), unit: 'px' }, textAlign: { value: (li0.cs.textAlign || 'left').replace('start', 'left') }, textTransform: { value: li0.cs.textTransform || 'none' },
     paddingTop: G.px(0), paddingBottom: G.px(0), paddingLeft: G.px(0), paddingRight: G.px(0), backgroundColor: { value: 'var(--transparent)' },
@@ -340,6 +345,8 @@ function listEl(r) {
   if (mr) mob(`${U}{${lay(mr)}}`);
   const liCss = (li, v = 'd') => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `font-size:${fluidFont(li)[v]} !important`, `line-height:${lhRatio(x)}`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
   CSS.push(`${L}{${liCss(li0)}}${L}::before{display:none !important}`);
+  // a menu (items side by side, each on one line on the site): each item stays on one line, in GHL's editor too
+  if (/flex/.test(c.display || "") && !/column/.test(c.flexDirection || "") && lis.every((li) => singleLine(li))) CSS.push(`${L},${L} *{white-space:nowrap !important}`);
   // block list: gap measured between two lines (margins of the site's <li>)
   for (const [v, rr] of [['d', r], ['m', mr]]) {
     if (!rr || /grid|flex/.test(rr.cs.display)) continue;
@@ -434,8 +441,8 @@ function buttonEl(r) {
   fontFamilyCss(e.id, c);
   const Bt = `#${e.id}_btn`;
   const b = B(r);
-  CSS.push(`${Bt}{${[...visualCss(c, { noBackground: !c.backgroundImage }), 'box-sizing:border-box', `width:${/^inline/.test(c.display) ? 'fit-content' : '100%'}`, 'max-width:100%', `text-align:${c.textAlign || 'center'}`, 'display:block'].join(';')}}#${e.id} .main-heading-group{display:block}#${e.id} .main-heading-button{line-height:${lhRatio(c)};white-space:${c.whiteSpace || 'normal'};font-style:${c.fontStyle || 'normal'}}#${e.id} .button-icon-start,#${e.id} .button-icon-end{display:none}`);
-  if (mr && visible(mr)) mob(`#${e.id} .main-heading-button{white-space:${mr.cs.whiteSpace || 'normal'}}${Bt}{width:${/^inline/.test(mr.cs.display) ? 'fit-content' : '100%'}}#${e.id} .main-heading-button{line-height:${lhRatio(mr.cs)}}`);
+  CSS.push(`${Bt}{${[...visualCss(c, { noBackground: !c.backgroundImage }), 'box-sizing:border-box', 'width:100%', 'max-width:100%', `text-align:${c.textAlign || 'center'}`, 'display:block'].join(';')}}#${e.id} .main-heading-group{display:block}#${e.id} .main-heading-button{line-height:${lhRatio(c)};white-space:${c.whiteSpace || 'normal'};font-style:${c.fontStyle || 'normal'}}#${e.id} .button-icon-start,#${e.id} .button-icon-end{display:none}`);
+  if (mr && visible(mr)) mob(`#${e.id} .main-heading-button{white-space:${mr.cs.whiteSpace || 'normal'}}${Bt}{width:100%}#${e.id} .main-heading-button{line-height:${lhRatio(mr.cs)}}`);
   pairCss(`#${e.id} .main-heading-button`, 'font-size', fluidFont(r), ' !important');
   // icon (or thumbnail) at the start / end of the button: the site's SVG as ::before / ::after of the native label
   const ic = iconOf(r);
@@ -506,9 +513,9 @@ function verticalRules(colId, items, cont, v, other, tab) {
       const pct = r2(it.w / cont.w * 100) + '%';
       const pa = rr.p && rec(v, rr.p), flexItem = !!pa && /flex/.test(pa.cs.display || '') && !/column/.test(pa.cs.flexDirection || '');
       if (mw && Math.abs(mw - it.w) < 2) o.push('width:100% !important', 'max-width:' + r2(mw) + 'px !important');
-      else if (flexItem && it.kind === 'row') o.push('width:fit-content !important', 'max-width:' + (mw ? r2(mw) + 'px' : '100%') + ' !important');
-      else if (it.kind === 'text') o.push(singleLine(rr) ? 'width:fit-content !important' : 'width:100% !important', 'max-width:100% !important');
-      else if (it.kind === 'list' || it.kind === 'button') o.push('width:fit-content !important', 'max-width:100% !important');
+      else if (flexItem && it.kind === 'row') o.push('width:100% !important', 'max-width:' + r2(it.w) + 'px !important'); // a box as wide as its content
+      else if (it.kind === 'text') o.push(singleLine(rr) ? 'width:' + r2(it.w + 1) + 'px !important' : 'width:100% !important', 'max-width:100% !important');
+      else if (it.kind === 'list' || it.kind === 'button') o.push('width:' + r2(it.w + 1) + 'px !important', 'max-width:100% !important');
       else if (it.kind === 'svg') o.push('width:' + it.w + 'px !important', 'max-width:100% !important'); // icon: its own size
       else o.push('width:' + pct + ' !important', 'max-width:100% !important');
       const offset = !centred && !right && it.left > 1.5 ? r2(it.left / cont.w * 100) + '%' : '0';
@@ -632,7 +639,7 @@ function fillColumn(col, r, opts = {}) {
     if (horizontal(rr, v) && !horizontal(r, 'd')) {
       const x = rr.cs;
       R.push(`#${col.id}>.inner{flex-direction:row !important;flex-wrap:${x.flexWrap || 'nowrap'} !important;align-items:${x.alignItems || 'flex-start'} !important;justify-content:${x.justifyContent || 'flex-start'} !important;column-gap:${x.columnGap || '0px'};row-gap:${x.rowGap || '0px'}}`);
-      for (const it of items) R.push(`#${it.id}{margin:0 !important;width:auto !important;max-width:none !important;flex:none}`);
+      for (const it of items) { const ir = rec(v, it.k); R.push(`#${it.id}{margin:0 !important;width:${ir && visible(ir) ? r2(B(ir).w + 1) + 'px' : 'auto'} !important;max-width:100% !important;flex:0 1 auto}`); }
     }
     if (va) {
       R.push('#' + col.id + '{display:flex !important;flex-direction:column !important}#' + col.id + '>.inner{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;justify-content:' + va + ' !important}');
@@ -789,9 +796,9 @@ function placeRow(row, c, cols, single) {
         const o = ['flex:' + (shares ? '0 0 auto' : '0 1 auto') + ' !important', 'max-width:100% !important', 'margin:0 !important'];
         if (shares) o.push('min-width:0'); // grid track; a content-sized cell never shrinks below its longest word (like the site)
         if (shares) o.push('width:calc((100% - ' + (nI - 1) + ' * ' + colGap + ' - 0.5px) * ' + Math.round(bx[i].w / sum * 10000) / 10000 + ') !important');
-        else if (stacked) o.push(Math.abs(bx[i].w - Wc) < 2 ? 'width:100% !important' : 'width:auto !important');
+        else if (stacked) o.push(Math.abs(bx[i].w - Wc) < 2 ? 'width:100% !important' : 'width:' + r2(bx[i].w + 1) + 'px !important');
         else if (nI === 1 && Math.abs(bx[i].w - Wc) < 2) o.push('width:100% !important'); // alone on a full line (wrapped grid cell)
-        else o.push('width:auto !important');
+        else o.push('width:' + r2(bx[i].w + 1) + 'px !important'); // its content width; flex-shrink narrows it
         // the site's own max-width on the cell's element (a heading limited to 560 px…)
         const mw = /px$/.test(it.cs.maxWidth || '') ? n(it.cs.maxWidth) : 0;
         if (mw) o.push('max-width:' + r2(mw) + 'px !important');
@@ -991,6 +998,7 @@ if (Object.keys(relays).length) {
 // site anchor "#x" → GHL id of the element carrying id="x" on the site (otherwise scrolling finds nothing)
 const bySiteId = {};
 for (const r of Object.values(VD.tree)) if (r.attrs?.id && MAP[r.k]) bySiteId[r.attrs.id] = MAP[r.k];
+for (const sct of body.pageData.sections) for (const e of sct.elements) if (e.extra?.text?.value) e.extra.text.value = e.extra.text.value.replace(/href="#([^"]+)"/g, (all, id) => (bySiteId[id] ? `href="#${bySiteId[id]}"` : all));
 for (const sct of body.pageData.sections) for (const e of sct.elements) { const t = e.extra?.scrollToElement?.value; if (t && bySiteId[t]) e.extra.scrollToElement.value = bySiteId[t]; else if (t) notes.push(`Anchor "#${t}": no site element has this id (button without target).`); }
 const inlineScripts = cap.scripts.filter((s) => !s.src && s.type !== 'application/ld+json' && s.text.trim());
 if (inlineScripts.length) notes.push(`${inlineScripts.length} site script(s) not copied: their job (popups) is done by the native popups.`);

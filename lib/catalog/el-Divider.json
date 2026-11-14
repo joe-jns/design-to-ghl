@@ -1,0 +1,86 @@
+{
+ "card": "Divider",
+ "added": [
+  "divider-iK2eHYZQCC"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "cdivider-iK2eHYZQCC",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "dividerProperties": {
+     "value": {
+      "width": "100%",
+      "height": "1px",
+      "borderStyle": "solid",
+      "align": "center",
+      "color": "var(--gray)"
+     }
+    },
+    "customClass": {
+     "value": []
+    }
+   },
+   "class": {},
+   "styles": {
+    "paddingTop": {
+     "unit": "px",
+     "value": 5
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 5
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingTop": {
+     "unit": "px",
+     "value": 10
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 10
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "id": "divider-iK2eHYZQCC",
+   "type": "element",
+   "child": [],
+   "meta": "divider",
+   "tagName": "c-divider",
+   "title": "Divider",
+   "tag": "",
+   "updated": true
+  }
+ ]
+}

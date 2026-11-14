@@ -1,0 +1,192 @@
+{
+ "card": "Paragraph",
+ "added": [
+  "paragraph-h8pYpIO4s-"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "cparagraph-h8pYpIO4s-",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "text": {
+     "value": "<p>This is a Paragraph Font</p>"
+    },
+    "mobileFontSize": {
+     "value": 16,
+     "unit": "px"
+    },
+    "desktopFontSize": {
+     "value": 16,
+     "unit": "px"
+    },
+    "typography": {
+     "value": "var(--contentfont)"
+    },
+    "inlineTypographies": {
+     "value": []
+    },
+    "icon": {
+     "value": {
+      "name": "",
+      "unicode": "",
+      "fontFamily": "",
+      "svg": "",
+      "size": ""
+     }
+    },
+    "customClass": {
+     "value": []
+    },
+    "elementVersion": {
+     "value": 2
+    }
+   },
+   "class": {
+    "entranceAnimation": {
+     "value": null
+    },
+    "animationScale": {
+     "value": 1
+    },
+    "animationDuration": {
+     "value": 1
+    },
+    "animationDelay": {
+     "value": 0
+    },
+    "animationEasing": {
+     "value": "linear"
+    }
+   },
+   "styles": {
+    "backgroundColor": {
+     "value": "var(--transparent)"
+    },
+    "color": {
+     "value": "var(--text-color)"
+    },
+    "inlineColors": {
+     "value": []
+    },
+    "boldTextColor": {
+     "value": "var(--text-color)"
+    },
+    "italicTextColor": {
+     "value": "var(--text-color)"
+    },
+    "underlineTextColor": {
+     "value": "var(--text-color)"
+    },
+    "linkTextColor": {
+     "value": "var(--link-color)"
+    },
+    "iconColor": {
+     "value": "var(--text-color)"
+    },
+    "fontFamily": {
+     "value": ""
+    },
+    "fontWeight": {
+     "value": "medium",
+     "desktop": "400"
+    },
+    "boxShadow": {
+     "value": "none"
+    },
+    "paddingLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingRight": {
+     "value": 0,
+     "unit": "px"
+    },
+    "paddingTop": {
+     "unit": "px",
+     "value": 10
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 10
+    },
+    "opacity": {
+     "value": "1"
+    },
+    "textShadow": {
+     "value": "none"
+    },
+    "borderColor": {
+     "value": "var(--black)"
+    },
+    "borderWidth": {
+     "value": "0px"
+    },
+    "borderStyle": {
+     "value": "none"
+    },
+    "borderRadius": {
+     "value": "0px"
+    },
+    "lineHeight": {
+     "value": 1.3,
+     "unit": "em"
+    },
+    "textTransform": {
+     "value": "none"
+    },
+    "letterSpacing": {
+     "value": "0",
+     "unit": "px"
+    },
+    "textAlign": {
+     "value": "center"
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "id": "paragraph-h8pYpIO4s-",
+   "tabletStyles": {},
+   "tabletWrapper": {},
+   "mobileStyles": {},
+   "mobileWrapper": {},
+   "type": "element",
+   "child": [],
+   "meta": "paragraph",
+   "tagName": "c-paragraph",
+   "title": "Paragraph",
+   "tag": "p",
+   "updated": true
+  }
+ ]
+}

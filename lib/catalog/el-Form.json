@@ -1,0 +1,89 @@
+{
+ "card": "Form",
+ "added": [
+  "form-hRA5XWcmv8"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "cform-hRA5XWcmv8",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "formId": {
+     "value": ""
+    },
+    "action": {
+     "value": "none"
+    },
+    "visitWebsite": {
+     "value": {
+      "url": "",
+      "newTab": false
+     }
+    },
+    "customClass": {
+     "value": []
+    }
+   },
+   "class": {},
+   "styles": {
+    "paddingTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingLeft": {
+     "unit": "px",
+     "value": 10
+    },
+    "paddingRight": {
+     "value": 10,
+     "unit": "px"
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "id": "form-hRA5XWcmv8",
+   "type": "element",
+   "child": [],
+   "meta": "form",
+   "tagName": "c-form",
+   "title": "Form",
+   "tag": "",
+   "updated": true
+  }
+ ]
+}

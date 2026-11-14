@@ -1,0 +1,134 @@
+{
+ "card": "Video",
+ "added": [
+  "video-sDPhj4pVAK"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "cvideo-sDPhj4pVAK",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "videoProperties": {
+     "value": {
+      "url": "",
+      "type": "selfHosted",
+      "autoplay": 0,
+      "controls": 1,
+      "thumbnailURL": "",
+      "embedURL": "",
+      "width": 50,
+      "selfHostedVideo": {
+       "id": "",
+       "name": "",
+       "thumbnail": "https://stcdn.leadconnectorhq.com/funnel/img/video.png",
+       "thumbnailName": "Video Thumbnail.png"
+      }
+     }
+    },
+    "customClass": {
+     "value": []
+    },
+    "playBackControls": {
+     "autoplay": true,
+     "allowPlayPause": false,
+     "playBackSpeed": false,
+     "showPendingTime": false,
+     "showProgressBar": true,
+     "showFullScreenToggle": true,
+     "loop": false
+    },
+    "leadVideoOptions": {
+     "isLeadGenVideo": false,
+     "isVideoPlayAllowed": false,
+     "timeStamp": 0,
+     "formElement": null
+    },
+    "checkStep": {
+     "checkStep": false,
+     "step": {}
+    }
+   },
+   "class": {},
+   "styles": {
+    "boxShadow": {
+     "value": "none"
+    },
+    "paddingLeft": {
+     "unit": "px",
+     "value": 10
+    },
+    "paddingRight": {
+     "value": 10,
+     "unit": "px"
+    },
+    "paddingTop": {
+     "unit": "px",
+     "value": 10
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 10
+    },
+    "backgroundColor": {
+     "value": "var(--transparent)"
+    },
+    "videoPlayerAccentColor": {
+     "value": "#FFFFFF"
+    },
+    "borderColor": {
+     "value": "var(--black)"
+    },
+    "borderWidth": {
+     "value": "0px"
+    },
+    "borderStyle": {
+     "value": "none"
+    },
+    "borderRadius": {
+     "value": "0px"
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "id": "video-sDPhj4pVAK",
+   "type": "element",
+   "child": [],
+   "meta": "video",
+   "tagName": "c-video",
+   "title": "Video",
+   "tag": "",
+   "updated": true
+  }
+ ]
+}

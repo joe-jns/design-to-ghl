@@ -1,0 +1,192 @@
+{
+ "card": "Headline",
+ "added": [
+  "heading-XjKxsUaRxR"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "cheading-XjKxsUaRxR",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "text": {
+     "value": "<h1>Add a Title Here</h1>"
+    },
+    "mobileFontSize": {
+     "value": 48,
+     "unit": "px"
+    },
+    "desktopFontSize": {
+     "value": 48,
+     "unit": "px"
+    },
+    "typography": {
+     "value": "var(--headlinefont)"
+    },
+    "inlineTypographies": {
+     "value": []
+    },
+    "icon": {
+     "value": {
+      "name": "",
+      "unicode": "",
+      "fontFamily": "",
+      "svg": "",
+      "size": ""
+     }
+    },
+    "customClass": {
+     "value": []
+    },
+    "elementVersion": {
+     "value": 2
+    }
+   },
+   "class": {
+    "entranceAnimation": {
+     "value": null
+    },
+    "animationScale": {
+     "value": 1
+    },
+    "animationDuration": {
+     "value": 1
+    },
+    "animationDelay": {
+     "value": 0
+    },
+    "animationEasing": {
+     "value": "linear"
+    }
+   },
+   "styles": {
+    "backgroundColor": {
+     "value": "var(--transparent)"
+    },
+    "color": {
+     "value": "var(--text-color)"
+    },
+    "inlineColors": {
+     "value": []
+    },
+    "boldTextColor": {
+     "value": "var(--text-color)"
+    },
+    "italicTextColor": {
+     "value": "var(--text-color)"
+    },
+    "underlineTextColor": {
+     "value": "var(--text-color)"
+    },
+    "linkTextColor": {
+     "value": "var(--link-color)"
+    },
+    "iconColor": {
+     "value": "var(--text-color)"
+    },
+    "fontFamily": {
+     "value": ""
+    },
+    "fontWeight": {
+     "value": "normal",
+     "desktop": "700"
+    },
+    "boxShadow": {
+     "value": "none"
+    },
+    "paddingLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingRight": {
+     "value": 0,
+     "unit": "px"
+    },
+    "paddingTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "opacity": {
+     "value": "1"
+    },
+    "textShadow": {
+     "value": "none"
+    },
+    "borderColor": {
+     "value": "var(--black)"
+    },
+    "borderWidth": {
+     "value": "0px"
+    },
+    "borderStyle": {
+     "value": "none"
+    },
+    "borderRadius": {
+     "value": "0px"
+    },
+    "lineHeight": {
+     "value": 1.3,
+     "unit": "em"
+    },
+    "textTransform": {
+     "value": "none"
+    },
+    "letterSpacing": {
+     "value": "0",
+     "unit": "px"
+    },
+    "textAlign": {
+     "value": "center"
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "tabletStyles": {},
+   "tabletWrapper": {},
+   "mobileStyles": {},
+   "mobileWrapper": {},
+   "id": "heading-XjKxsUaRxR",
+   "type": "element",
+   "child": [],
+   "meta": "heading",
+   "tagName": "c-heading",
+   "title": "Headline",
+   "tag": "h1",
+   "updated": true
+  }
+ ]
+}

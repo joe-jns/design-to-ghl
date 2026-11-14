@@ -1,0 +1,272 @@
+{
+ "card": "1 Column",
+ "added": [
+  "row-Wmv95yZvrg",
+  "col-QkVTfpFP2w"
+ ],
+ "elements": [
+  {
+   "id": "row-Wmv95yZvrg",
+   "type": "row",
+   "child": [
+    "col-QkVTfpFP2w"
+   ],
+   "class": {
+    "alignRow": {
+     "value": "row-align-center"
+    },
+    "entranceAnimation": {
+     "value": null
+    },
+    "animationScale": {
+     "value": 1
+    },
+    "animationDuration": {
+     "value": 1
+    },
+    "animationDelay": {
+     "value": 0
+    },
+    "animationEasing": {
+     "value": "linear"
+    },
+    "disableAnimationsOnMobile": {
+     "value": true
+    }
+   },
+   "styles": {
+    "boxShadow": {
+     "value": "none"
+    },
+    "paddingLeft": {
+     "value": 5,
+     "unit": "px"
+    },
+    "paddingRight": {
+     "value": 5,
+     "unit": "px"
+    },
+    "paddingTop": {
+     "value": 10,
+     "unit": "px"
+    },
+    "paddingBottom": {
+     "value": 10,
+     "unit": "px"
+    },
+    "backgroundColor": {
+     "value": "var(--transparent)"
+    },
+    "background": {
+     "value": "none"
+    },
+    "backdropFilter": {
+     "value": "none"
+    },
+    "borderColor": {
+     "value": "var(--black)"
+    },
+    "borderWidth": {
+     "value": "0px"
+    },
+    "borderStyle": {
+     "value": "none"
+    },
+    "borderRadius": {
+     "value": "0px"
+    }
+   },
+   "extra": {
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "bgImage": {
+     "value": {
+      "mediaType": "image",
+      "url": "",
+      "opacity": "1",
+      "options": "bgCover",
+      "svgCode": "",
+      "videoUrl": "",
+      "videoThumbnail": "",
+      "videoLoop": true
+     }
+    },
+    "rowWidth": {
+     "value": 100,
+     "unit": "%"
+    },
+    "customClass": {
+     "value": []
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "",
+     "value": "auto"
+    },
+    "marginRight": {
+     "unit": "",
+     "value": "auto"
+    }
+   },
+   "tagName": "c-row",
+   "meta": "row",
+   "updated": true,
+   "tabletStyles": {},
+   "tabletWrapper": {},
+   "mobileStyles": {},
+   "mobileWrapper": {},
+   "title": "1 Column Row"
+  },
+  {
+   "id": "col-QkVTfpFP2w",
+   "type": "col",
+   "child": [],
+   "class": {
+    "entranceAnimation": {
+     "value": null
+    },
+    "animationScale": {
+     "value": 1
+    },
+    "animationDuration": {
+     "value": 1
+    },
+    "animationDelay": {
+     "value": 0
+    },
+    "animationEasing": {
+     "value": "linear"
+    },
+    "disableAnimationsOnMobile": {
+     "value": true
+    }
+   },
+   "styles": {
+    "boxShadow": {
+     "value": "none"
+    },
+    "paddingLeft": {
+     "value": 5,
+     "unit": "px"
+    },
+    "paddingRight": {
+     "value": 5,
+     "unit": "px"
+    },
+    "paddingTop": {
+     "value": 10,
+     "unit": "px"
+    },
+    "paddingBottom": {
+     "value": 10,
+     "unit": "px"
+    },
+    "backgroundColor": {
+     "value": "var(--transparent)"
+    },
+    "background": {
+     "value": "none"
+    },
+    "backdropFilter": {
+     "value": "none"
+    },
+    "width": {
+     "value": 100,
+     "unit": "%"
+    },
+    "borderColor": {
+     "value": "var(--black)"
+    },
+    "borderWidth": {
+     "value": "0px"
+    },
+    "borderStyle": {
+     "value": "none"
+    },
+    "borderRadius": {
+     "value": "0px"
+    }
+   },
+   "extra": {
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "bgImage": {
+     "value": {
+      "mediaType": "image",
+      "url": "",
+      "opacity": "1",
+      "options": "bgCover",
+      "svgCode": "",
+      "videoUrl": "",
+      "videoThumbnail": "",
+      "videoLoop": true
+     }
+    },
+    "columnLayout": {
+     "value": "column"
+    },
+    "justifyContentColumnLayout": {
+     "value": "center"
+    },
+    "alignContentColumnLayout": {
+     "value": "inherit"
+    },
+    "forceColumnLayoutForMobile": {
+     "value": true
+    },
+    "customClass": {
+     "value": []
+    },
+    "elementVersion": {
+     "value": 2
+    }
+   },
+   "wrapper": {
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    }
+   },
+   "tagName": "c-column",
+   "meta": "col",
+   "tabletStyles": {},
+   "tabletWrapper": {},
+   "mobileStyles": {},
+   "mobileWrapper": {},
+   "title": "1st Column",
+   "noOfColumns": 1,
+   "updated": true
+  }
+ ]
+}

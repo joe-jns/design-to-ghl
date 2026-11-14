@@ -1,0 +1,63 @@
+{
+ "card": "Code",
+ "added": [
+  "custom-code-nzJ5kuyo5h"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "ccustom-code-nzJ5kuyo5h",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "customCode": {
+     "value": ""
+    },
+    "customClass": {
+     "value": []
+    }
+   },
+   "class": {},
+   "styles": {},
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "id": "custom-code-nzJ5kuyo5h",
+   "type": "element",
+   "child": [],
+   "meta": "custom-code",
+   "tagName": "c-custom-code",
+   "title": "Custom Code",
+   "tag": "",
+   "updated": true
+  }
+ ]
+}

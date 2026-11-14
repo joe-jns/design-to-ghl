@@ -1,0 +1,194 @@
+{
+ "card": "Bullet list",
+ "added": [
+  "bulletList-BTqEhlOUzA"
+ ],
+ "elements": [
+  {
+   "extra": {
+    "nodeId": "cbulletList-BTqEhlOUzA",
+    "visibility": {
+     "value": {
+      "hideDesktop": false,
+      "hideTablet": false,
+      "hideMobile": false
+     }
+    },
+    "text": {
+     "value": "<ul><li>Bullet List 1</li><li>Bullet List 2</li><li>Bullet List 3</li><li>Bullet List 4</li><li>Bullet List 5</li></ul>"
+    },
+    "itemSpacing": {
+     "value": 0,
+     "unit": "px"
+    },
+    "mobileFontSize": {
+     "value": 16,
+     "unit": "px"
+    },
+    "desktopFontSize": {
+     "value": 16,
+     "unit": "px"
+    },
+    "typography": {
+     "value": "var(--contentfont)"
+    },
+    "icon": {
+     "value": {
+      "unicode": "f058",
+      "name": "check-circle",
+      "fontFamily": "Font Awesome 5 Free"
+     }
+    },
+    "inlineTypographies": {
+     "value": []
+    },
+    "customClass": {
+     "value": []
+    },
+    "elementVersion": {
+     "value": 2
+    }
+   },
+   "class": {
+    "entranceAnimation": {
+     "value": null
+    },
+    "animationScale": {
+     "value": 1
+    },
+    "animationDuration": {
+     "value": 1
+    },
+    "animationDelay": {
+     "value": 0
+    },
+    "animationEasing": {
+     "value": "linear"
+    }
+   },
+   "styles": {
+    "backgroundColor": {
+     "value": "var(--transparent)"
+    },
+    "color": {
+     "value": "var(--text-color)"
+    },
+    "inlineColors": {
+     "value": []
+    },
+    "iconColor": {
+     "value": "var(--cobalt)"
+    },
+    "boldTextColor": {
+     "value": "var(--text-color)"
+    },
+    "italicTextColor": {
+     "value": "var(--text-color)"
+    },
+    "underlineTextColor": {
+     "value": "var(--text-color)"
+    },
+    "linkTextColor": {
+     "value": "var(--link-color)"
+    },
+    "fontFamily": {
+     "value": ""
+    },
+    "fontWeight": {
+     "value": "",
+     "desktop": "400"
+    },
+    "boxShadow": {
+     "value": "none"
+    },
+    "paddingLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "paddingRight": {
+     "value": 0,
+     "unit": "px"
+    },
+    "paddingTop": {
+     "unit": "px",
+     "value": 10
+    },
+    "paddingBottom": {
+     "unit": "px",
+     "value": 10
+    },
+    "opacity": {
+     "value": "1"
+    },
+    "textShadow": {
+     "value": "none"
+    },
+    "borderColor": {
+     "value": "var(--black)"
+    },
+    "borderWidth": {
+     "value": "0px"
+    },
+    "borderStyle": {
+     "value": "none"
+    },
+    "borderRadius": {
+     "value": "0px"
+    },
+    "lineHeight": {
+     "value": 2,
+     "unit": "em"
+    },
+    "textTransform": {
+     "value": "none"
+    },
+    "letterSpacing": {
+     "value": "0",
+     "unit": "px"
+    },
+    "textAlign": {
+     "value": "left"
+    }
+   },
+   "wrapper": {
+    "marginTop": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginBottom": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginLeft": {
+     "unit": "px",
+     "value": 0
+    },
+    "marginRight": {
+     "unit": "px",
+     "value": 0
+    },
+    "width": {
+     "value": "auto",
+     "unit": ""
+    },
+    "height": {
+     "value": "auto",
+     "unit": ""
+    }
+   },
+   "customCss": [],
+   "tabletStyles": {},
+   "tabletWrapper": {},
+   "mobileStyles": {},
+   "mobileWrapper": {},
+   "id": "bulletList-BTqEhlOUzA",
+   "type": "element",
+   "child": [],
+   "meta": "bulletList",
+   "tagName": "c-bullet-list",
+   "title": "Bullet List",
+   "tag": "ul",
+   "updated": true
+  }
+ ]
+}

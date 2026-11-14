@@ -8,6 +8,11 @@ description: Turns an existing website (URL, deployed repo or local HTML file) o
 Tool repo: the folder containing `design-to-ghl.mjs` (clone of https://github.com/joe-jns/design-to-ghl). **Read its
 README.md first** (config keys, steps, limits). Everything goes through `node design-to-ghl.mjs <config.json> <step>`.
 
+**GHL page format:** `reference/ghl-page-format.md` (next to this file) lists the page tree, every block and its
+settings, button actions, visibility, popups, where Custom CSS goes, the editor pitfalls and retouch recipes.
+Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs`; open the block's template in
+`lib/catalog/` for any key it doesn't list. Never guess a key.
+
 ## Rules
 
 - **Native blocks first.** Custom CSS only as a supplement; Custom Code only when truly impossible (say so).
@@ -48,3 +53,5 @@ README.md first** (config keys, steps, limits). Everything goes through `node de
 - The GHL editor is needed once per push to compile CSS; if it does not load (GHL rate limits, `429`), wait a few
   minutes and run `push` again.
 - When measuring on a phone width, hide the browser scrollbar (390 px, not 375 px usable) or heights look wrong.
+- A page right in the preview can be broken in the GHL **editor** (blocks with `fit-content` / `auto` width
+  collapse to 0 px there): after a push, also look at the page in the editor (`/location/<id>/page-builder/<pageId>`).

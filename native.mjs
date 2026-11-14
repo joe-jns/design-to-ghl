@@ -441,8 +441,8 @@ function buttonEl(r) {
   fontFamilyCss(e.id, c);
   const Bt = `#${e.id}_btn`;
   const b = B(r);
-  CSS.push(`${Bt}{${[...visualCss(c, { noBackground: !c.backgroundImage }), 'box-sizing:border-box', 'width:100%', 'max-width:100%', `text-align:${c.textAlign || 'center'}`, 'display:block'].join(';')}}#${e.id} .main-heading-group{display:block}#${e.id} .main-heading-button{line-height:${lhRatio(c)};white-space:${c.whiteSpace || 'normal'};font-style:${c.fontStyle || 'normal'}}#${e.id} .button-icon-start,#${e.id} .button-icon-end{display:none}`);
-  if (mr && visible(mr)) mob(`#${e.id} .main-heading-button{white-space:${mr.cs.whiteSpace || 'normal'}}${Bt}{width:100%}#${e.id} .main-heading-button{line-height:${lhRatio(mr.cs)}}`);
+  CSS.push(`${Bt}{${[...visualCss(c, { noBackground: !c.backgroundImage }), 'box-sizing:border-box', 'width:100%', 'max-width:100%', `text-align:${c.textAlign || 'center'}`, 'display:block'].join(';')}}#${e.id} .main-heading-group{display:block}#${e.id} .main-heading-button{line-height:${lhRatio(c)};white-space:${singleLine(r) ? 'nowrap' : (c.whiteSpace || 'normal')};font-style:${c.fontStyle || 'normal'}}#${e.id} .button-icon-start,#${e.id} .button-icon-end{display:none}`);
+  if (mr && visible(mr)) mob(`#${e.id} .main-heading-button{white-space:${singleLine(mr) ? 'nowrap' : (mr.cs.whiteSpace || 'normal')}}${Bt}{width:100%}#${e.id} .main-heading-button{line-height:${lhRatio(mr.cs)}}`);
   pairCss(`#${e.id} .main-heading-button`, 'font-size', fluidFont(r), ' !important');
   // icon (or thumbnail) at the start / end of the button: the site's SVG as ::before / ::after of the native label
   const ic = iconOf(r);

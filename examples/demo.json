@@ -1,0 +1,14 @@
+{
+  "source": "url",
+  "url": "demo-site/index.html",
+  "mode": "native",
+  "type": "funnel",
+  "appUrl": "https://app.gohighlevel.com",
+  "locationId": "YOUR_SUB_ACCOUNT_ID",
+  "site": "design-to-ghl demo",
+  "page": "Home",
+  "previewDomain": "your-funnel-domain.com",
+  "funnelId": "",
+  "pageId": "",
+  "images": {}
+}

@@ -43,7 +43,7 @@ const record = function (rootSel) {
     for (const a of el.attributes) if (ATTRS.test(a.name)) rec.attrs[a.name] = a.value;
     for (const ps of ['::before', '::after', '::marker']) {
       const pc = getComputedStyle(el, ps);
-      if (ps === '::marker' ? (tag === 'li' && pc.content !== 'none' && cs.display === 'list-item') : (pc.content && pc.content !== 'none' && pc.content !== 'normal')) rec[ps.slice(2)] = styl(pc);
+      if (ps === '::marker' ? (tag === 'li' && pc.content !== 'none' && cs.display === 'list-item' && cs.listStyleType !== 'none') : (pc.content && pc.content !== 'none' && pc.content !== 'normal')) rec[ps.slice(2)] = styl(pc);
     }
     // text nodes (with their box) to recognise text mixed with inline tags
     let i = 0;
@@ -61,6 +61,7 @@ const record = function (rootSel) {
       walk(n, ck, k);
     }
     rec.html = el.innerHTML.length < 4000 ? el.innerHTML : null;
+    if (tag === 'img' && el.naturalWidth) rec.natural = [el.naturalWidth, el.naturalHeight]; // fixed height vs proportional
     out[k] = rec;
   };
   const root = rootSel ? document.querySelector(rootSel) : document.body;

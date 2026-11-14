@@ -1,0 +1,16 @@
+{
+  "name": "design-to-ghl",
+  "version": "0.1.0",
+  "description": "Turn a website (URL or local HTML) or a Figma frame into a GoHighLevel funnel/website page made of native GHL blocks.",
+  "type": "module",
+  "bin": {
+    "design-to-ghl": "design-to-ghl.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "^1.65.1"
+  }
+}

@@ -1,6 +1,6 @@
 # design-to-ghl
 
-Turn an existing website (a live URL or a local HTML file) or a Figma frame into a **GoHighLevel** funnel or
+**A Claude Code skill**: type `/design-to-ghl <url>` and Claude turns an existing website (a live URL or a local HTML file) or a Figma frame into a **GoHighLevel** funnel or
 website page built from **native GHL blocks**: headings, paragraphs, buttons, images, bullet lists, SVG icons,
 rows and columns. You can keep editing every block by hand in the GHL builder afterwards.
 
@@ -15,6 +15,52 @@ It works with white-label GHL accounts too: you set your own app URL.
 > **Unofficial tool.** It drives the GHL builder through the same private endpoints the builder itself uses.
 > They are not a public API and can change without notice. Try it on a test funnel first. The tool never
 > publishes anything: you review the page in preview and publish it yourself.
+
+## Use it with Claude Code
+
+design-to-ghl is made to be driven by [Claude Code](https://claude.com/claude-code), in the desktop app or in
+the terminal. You give the page and where it goes, Claude does the rest.
+
+**Install once:**
+
+```bash
+git clone https://github.com/joe-jns/design-to-ghl
+cd design-to-ghl
+npm install
+npx playwright install chromium        # or use Chrome / Edge: see "Requirements"
+mkdir -p ~/.claude/skills && cp -r skill/design-to-ghl ~/.claude/skills/
+```
+
+Then, in Claude Code:
+
+```
+/design-to-ghl https://example.com/landing — put it in a new funnel of my "Acme" sub-account
+```
+
+Claude then:
+
+1. writes the page's config, and asks only for what it can't know: the sub-account id, the funnel or website,
+   and a domain connected to it for the preview;
+2. runs the tool: capture → convert → upload → push → compare (the first time, a browser window opens on GHL:
+   log in once);
+3. looks at the screenshots of the GHL preview next to the source, at desktop and phone widths, and fixes what
+   differs in the conversion rules, not by hand in the page;
+4. gives you the preview link, the fidelity at each width, the number of native blocks, and what is left to
+   do (buttons without an action, a form to replace).
+
+Later, ask for small changes in plain words, for example "change the hero title of my Acme page to …". Claude
+reads the live page and changes only that block, so what you edited by hand in GHL stays as it is (see
+[Your manual edits are never overwritten](#your-manual-edits-are-never-overwritten)).
+
+The skill carries the rules Claude follows:
+- native blocks first;
+- nothing invented;
+- nothing published;
+- your manual edits never overwritten;
+- no element placed with measured pixels.
+
+Without Claude Code, the same tool runs from the command line: see
+[Command line](#command-line-without-claude-code).
 
 ## Why
 
@@ -170,7 +216,9 @@ npm install
 npx playwright install chromium   # or set DTG_CHANNEL=chrome / msedge to use a browser you already have
 ```
 
-## Quick start (demo page)
+## Command line (without Claude Code)
+
+### Quick start (demo page)
 
 The repo ships a small demo landing page (`examples/demo-site/`): a fictional coffee roaster with CC0 photos.
 
@@ -201,7 +249,7 @@ pushes the page, compares it and writes `work/my-demo/summary.md`.
 
 To build a config by answering questions instead: `node design-to-ghl.mjs my-site.json init`.
 
-## Your own site
+### Your own site
 
 ```bash
 node design-to-ghl.mjs acme.json init     # source = https://acme.com, funnel or website, sub-account…
@@ -290,16 +338,6 @@ that don't fit are stacked, large text is scaled down, and fixed widths become 1
 Tested on a fixture shaped like the real API (`test/fixtures/figma/`, run `node test/figma-check.mjs`), but not
 yet on many real files, so reports are welcome. Not supported yet: rotated layers, blend modes, image-fill
 opacity, lists and links inside text.
-
-## Use it from Claude Code
-
-`skill/design-to-ghl/SKILL.md` lets Claude Code drive the tool: `/design-to-ghl <url or Figma link>`. The skill
-carries the rules: native blocks first, nothing invented, nothing published, manual edits never overwritten,
-and no measured positioning. Install it with:
-
-```bash
-mkdir -p ~/.claude/skills && cp -r skill/design-to-ghl ~/.claude/skills/
-```
 
 ## What to expect
 

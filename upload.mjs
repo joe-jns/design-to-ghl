@@ -66,7 +66,21 @@ if (!isCodeMode(cfg) && fs.existsSync(path.join(W, 'native', 'page.json'))) {
     const trees = [view.tree || view.arbre, ...Object.values(view.dialogs || view.fenetres || {})];
     for (const tree of trees) for (const r of Object.values(tree || {})) {
       const src = r.attrs?.src;
-      if (src && r.tag === 'img') { let abs; try { abs = new URL(src, base).href; } catch { abs = null; } const lp = abs && localPath(abs); if (lp) local[src] = lp; }
+      if (src && r.tag === 'img' && !local[src] && !(cfg.images || {})[src] && !/^data:/.test(src)) {
+        let abs; try { abs = new URL(src, base).href; } catch { abs = null; }
+        const lp = abs && localPath(abs);
+        if (lp) local[src] = lp;
+        else if (abs) {
+          // live site: the photo is downloaded and sent to Media, so the GHL page never depends on the old site
+          const imgDir = path.join(W, 'assets', 'img');
+          fs.mkdirSync(imgDir, { recursive: true });
+          const dest = path.join(imgDir, path.basename(new URL(abs).pathname));
+          try {
+            if (!fs.existsSync(dest)) { const res = await fetch(abs, { signal: AbortSignal.timeout(20000) }); if (!res.ok) throw new Error('HTTP ' + res.status); fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer())); }
+            local[src] = dest;
+          } catch (e) { notes.push(`image not downloaded: ${abs} (${e.message})`); }
+        }
+      }
       for (const m of String(r.cs?.backgroundImage || '').matchAll(/url\("?([^")]+)"?\)/g)) { const lp = localPath(m[1]); if (lp) local[m[1]] = lp; }
     }
   }

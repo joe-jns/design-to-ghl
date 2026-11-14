@@ -19,6 +19,31 @@ HTML block gives you a page nobody can edit in GHL. design-to-ghl rebuilds the p
 hand: native blocks for the content, and some Custom CSS for what the builder has no setting for (exact font
 sizes, gaps, radii, phone layout). It then checks the result against the source, at desktop and phone widths.
 
+## It starts from a URL, not from source code
+
+design-to-ghl never reads your project files. It opens the page in a real browser, lets its JavaScript run,
+scrolls it so lazy images load, and reads what is **rendered**: every element, its box and its computed styles.
+
+So the stack the site was built with doesn't matter: plain HTML, React, Next.js, Vue, Svelte, Astro, WordPress,
+Webflow, Framer, Wix… The only requirement is a URL the browser can open:
+
+- a live site: `https://example.com/landing`
+- a site running on your machine: `http://localhost:3000` (e.g. `npm run dev` of a React app)
+- a local HTML file: `file:///…/index.html`, or a path relative to the config
+
+What follows from reading the rendered page:
+
+- Only what is **visible when the page is captured** is rebuilt. Content that appears through the site's own
+  scripts (other tabs, other carousel slides, an opened accordion) is not, because site scripts are never
+  copied into GHL.
+- Popups become native GHL popups when they are `<dialog>` elements; custom JavaScript modals are not detected.
+- Elements still hidden by an entrance animation at capture time may be missing.
+- Pages behind a login can't be reached.
+- Forms are not converted; plan a GHL form instead.
+
+Everything that is left out is listed in the report, never guessed. For a Figma source, the frame is first
+turned into a local HTML page, which is then captured the same way.
+
 ## How it works
 
 ```

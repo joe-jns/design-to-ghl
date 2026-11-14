@@ -4,6 +4,10 @@ Turn an existing website (a live URL or a local HTML file) or a Figma frame into
 website page built from **native GHL blocks**: headings, paragraphs, buttons, images, bullet lists, SVG icons,
 rows and columns. You can keep editing every block by hand in the GHL builder afterwards.
 
+[![design-to-ghl reads every element of the page, then rebuilds it as native GHL blocks — click for the 50 s video](docs/demo.gif)](docs/design-to-ghl.mp4)
+
+▶ **[Watch the 50-second explainer](docs/design-to-ghl.mp4)** (MP4, with voice-over)
+
 ![Source site next to the GHL page built from native blocks](docs/compare-desktop.jpg)
 
 It works with white-label GHL accounts too: you set your own app URL.

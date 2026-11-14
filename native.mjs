@@ -24,13 +24,13 @@ function readCapture(c) {
   });
   return {
     url: c.url, title: c.title ?? c.titre,
-    views: { desktop: view(views.desktop), mobile: view(views.mobile) },
+    views: { desktop: view(views.desktop), mobile: view(views.mobile), tablet: views.tablet ? view(views.tablet) : null },
     css: (c.css || []).map((x) => ({ href: x.href, text: x.text ?? x.texte })),
     scripts: (c.scripts || []).map((s) => ({ src: s.src, type: s.type, text: s.text ?? s.texte })),
   };
 }
 const cap = readCapture(JSON.parse(fs.readFileSync(path.join(W, 'native', 'page.json'), 'utf8')));
-const VD = cap.views.desktop, VM = cap.views.mobile;
+const VD = cap.views.desktop, VM = cap.views.mobile, VT = cap.views.tablet; // VT: 1024 px, real sites only
 const notes = [];
 const P = new G.Page();
 const MAP = {};            // site key → GHL id (for the comparison step)
@@ -42,6 +42,7 @@ const hideRule = (v, sel) => (v === 'd' ? `@media (min-width:${BP + 1}px){${sel}
 
 // ——— Reading the capture ———
 const rec = (v, k) => {
+  if (v === 't') return VT ? VT.tree[k] : undefined;
   const V = v === 'm' ? VM : VD;
   if (V.tree[k]) return V.tree[k];
   if (k.startsWith('#')) { const id = k.slice(1).split('.')[0]; return V.dialogs[id]?.[k]; }
@@ -126,6 +127,39 @@ const pad = (c) => ({ t: n(c.paddingTop), r: n(c.paddingRight), b: n(c.paddingBo
 /** content box (inside border and padding) */
 const contentBox = (r) => { const b = B(r), d = borders(r.cs), p = pad(r.cs); return { x: b.x + d.l + p.l, y: b.y + d.t + p.t, r: b.r - d.r - p.r, b: b.b - d.b - p.b, w: b.w - d.l - d.r - p.l - p.r }; };
 const r2 = (v) => Math.round(v * 100) / 100;
+/** Responsive length from the site's measures: { d: value for computers and tablets (GHL ≥ 768 px), m: value
+ *  for phones }. Never a measured position — only sizes and spacings the site itself has.
+ *  - real site captured at 1024 px too (t): large screens follow the site between 1024 and 1440 (same value →
+ *    fixed, like the site; different → a straight line, clamp + vw); phones keep the site's phone value.
+ *  - no 1024 capture (a Figma frame, one drawn width): a straight line from the phone value to the computer
+ *    value, for both ranges. Exact at the measured widths, never beyond them. */
+function line(x1, v1, x2, v2) {
+  v1 = r2(v1); v2 = r2(v2);
+  if (Math.abs(v1 - v2) < 0.5) return v2 + 'px';
+  const slope = (v2 - v1) / (x2 - x1), at0 = v1 - slope * x1;
+  return 'clamp(' + Math.min(v1, v2) + 'px, ' + r2(at0) + 'px + ' + Math.round(slope * 10000) / 100 + 'vw, ' + Math.max(v1, v2) + 'px)';
+}
+function fluid(d, m = d, t) {
+  if (t === undefined || !VT) { const one = line(VM.width, m, VD.width, d); return { d: one, m: one }; }
+  return { d: t === null ? r2(d) + 'px' : line(VT.width, t, VD.width, d), m: r2(m) + 'px' };
+}
+const ZERO = { d: '0px', m: '0px' };
+/** the same measure taken on the site element in each view (falls back to the visible view) */
+function fluidOf(k, get) {
+  const one = (v) => { const x = rec(v, k); return x && visible(x) ? get(x, v) : null; };
+  const dv = one('d'), mv = one('m'), tv = VT ? one('t') : undefined;
+  if (dv === null && mv === null) return null;
+  return fluid(dv ?? mv, mv ?? dv, tv);
+}
+/** one property with a responsive value: computer/tablet rule, plus a phone rule when it differs */
+function pairCss(sel, prop, pair, imp = '') {
+  if (!pair) return;
+  CSS.push(sel + '{' + prop + ':' + pair.d + imp + '}');
+  if (pair.m !== pair.d) CSSM.push(sel + '{' + prop + ':' + pair.m + imp + '}');
+}
+/** flex alignment keyword of the site → the same in GHL (grid "normal" = stretch) */
+const alignOf = (v) => (/^(normal|stretch)$/.test(v || 'normal') ? 'stretch' : /center/.test(v) ? 'center' : /end|right/.test(v) ? 'flex-end' : /baseline/.test(v) ? 'baseline' : 'flex-start');
+const justifyOf = (v) => (/space-(between|around|evenly)/.test(v || '') ? v : /center/.test(v || '') ? 'center' : /end|right/.test(v || '') ? 'flex-end' : 'flex-start');
 
 // pseudo-elements and decorations (absolute children without content) → ::before / ::after of the GHL element
 function pseudoCss(sel, ps, ownerBox) {
@@ -137,7 +171,7 @@ function pseudoCss(sel, ps, ownerBox) {
 }
 function decorCss(sel, d, ownerBox) {
   const b = B(d);
-  const o = ['content:""', 'position:absolute', `left:${r2(b.x - ownerBox.x)}px`, `top:${r2(b.y - ownerBox.y)}px`, `width:${r2(b.w)}px`, `height:${r2(b.h)}px`, 'pointer-events:none', `z-index:${d.cs.zIndex && d.cs.zIndex !== 'auto' ? d.cs.zIndex : 0}`];
+  const o = ['content:""', 'position:absolute', `left:${r2((b.x - ownerBox.x) / ownerBox.w * 100)}%`, `top:${r2((b.y - ownerBox.y) / ownerBox.h * 100)}%`, `width:${r2(b.w)}px`, `height:${r2(b.h)}px`, 'pointer-events:none', `z-index:${d.cs.zIndex && d.cs.zIndex !== 'auto' ? d.cs.zIndex : 0}`];
   o.push(...visualCss(d.cs));
   return `${sel}{${o.join(';')}}`;
 }
@@ -193,6 +227,10 @@ const fontVar = (c) => (firstFamily(c.fontFamily) === headingFamily ? 'var(--hea
 const fontFamilyCss = (id, c) => { const f = firstFamily(c.fontFamily); if (f !== headingFamily && f !== bodyFamily) CSS.push(`#${id} *{font-family:${c.fontFamily} !important}`); };
 
 // ——— Native elements ———
+/** line height as a ratio of the font size (follows a fluid font size) */
+const lhRatio = (c) => Math.round(lh(c) / n(c.fontSize) * 10000) / 10000;
+/** font size of a site element, fluid from phone to computer */
+const fluidFont = (r) => fluidOf(r.k, (x) => n(x.cs.fontSize)) || fluid(n(r.cs.fontSize), n(r.cs.fontSize), VT ? null : undefined);
 function textEl(r) {
   const c = r.cs, mr = rec('m', r.k);
   const tag = /^h[1-6]$/.test(r.tag) ? r.tag : 'p';
@@ -216,7 +254,8 @@ function textEl(r) {
   e.wrapper.marginTop = G.px(0); e.wrapper.marginBottom = G.px(0);
   fontFamilyCss(e.id, c);
   const T = `#${e.id} :is(h1,h2,h3,h4,h5,h6,p)`;
-  const base = [`font-style:${c.fontStyle || 'normal'}`, `line-height:${lh(c)}px`];
+  const base = [`font-style:${c.fontStyle || 'normal'}`, `line-height:${lhRatio(c)} !important`];
+  pairCss(`#${e.id} :is(h1,h2,h3,h4,h5,h6,p)`, 'font-size', fluidFont(r), ' !important');
   if (c.whiteSpace && c.whiteSpace !== 'normal') base.push(`white-space:${c.whiteSpace}`);
   if (c.textWrap && c.textWrap !== 'wrap') base.push(`text-wrap:${c.textWrap}`);
   if (c.textDecorationLine) base.push(`text-decoration:${c.textDecorationLine}`);
@@ -225,20 +264,18 @@ function textEl(r) {
   // text laid out in flex / grid on the site (tile, "label … value" line): same layout on the <p>
   const layoutCss = (x) => { if (!/flex|grid/.test(x.display || '')) return []; const o = [`display:${x.display.replace('inline-', '')}`]; for (const q of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns']) if (x[q]) o.push(`${kebab(q)}:${x[q]}`); return o; };
   base.push(...layoutCss(c));
-  // a single line on the site: never wrapped (view by view)
-  if (singleLine(r)) base.push('white-space:nowrap');
+  // (no forced single line: a text wraps where the site's text wraps, at every width)
   CSS.push(`${T}{${base.join(';')}}`);
   if (mr && visible(mr)) { const m = [...layoutCss(mr.cs)]; m.push(`white-space:${mr.cs.whiteSpace || 'normal'}`); mob(`${T}{${m.join(';')}}`); }
-  if (mr) { const m = []; if (lh(mr.cs) !== lh(c)) m.push(`line-height:${lh(mr.cs)}px`); if (ls(mr.cs) !== ls(c)) m.push(`letter-spacing:${ls(mr.cs)}px !important`); if (mr.cs.textAlign !== c.textAlign) m.push(`text-align:${mr.cs.textAlign} !important`); if (m.length) mob(`${T}{${m.join(';')}}`); }
+  if (mr) { const m = []; if (lhRatio(mr.cs) !== lhRatio(c)) m.push(`line-height:${lhRatio(mr.cs)} !important`); if (ls(mr.cs) !== ls(c)) m.push(`letter-spacing:${ls(mr.cs)}px !important`); if (mr.cs.textAlign !== c.textAlign) m.push(`text-align:${mr.cs.textAlign} !important`); if (m.length) mob(`${T}{${m.join(';')}}`); }
   // the text's box (badge, pill…): padding, background, border on .text-output
   const vis = visualCss(c);
   const p = pad(c);
   if (vis.length || p.t || p.r || p.b || p.l) {
     // content centred in its box (round pill, tag): like on the site
     const centred = (x) => /flex|grid/.test(x.display || '') ? ['display:flex', `align-items:${/center/.test(x.alignItems || '') ? 'center' : 'flex-start'}`, `justify-content:${/center/.test(x.justifyContent || '') || /center/.test(x.textAlign || '') ? 'center' : 'flex-start'}`] : [];
-    CSS.push(`#${e.id}>.text-output{${[...vis, `padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`, 'box-sizing:border-box', `min-height:${r2(r.box[3])}px`, ...centred(c)].join(';')}}`);
-    if (mr && visible(mr)) mob(`#${e.id}>.text-output{min-height:${r2(mr.box[3])}px}`);
-    if (mr) { const pm = pad(mr.cs); if (pm.t !== p.t || pm.r !== p.r || pm.b !== p.b || pm.l !== p.l) mob(`#${e.id}>.text-output{padding:${pm.t}px ${pm.r}px ${pm.b}px ${pm.l}px}`); }
+    CSS.push(`#${e.id}>.text-output{${[...vis, 'box-sizing:border-box', ...centred(c)].join(';')}}`);
+    pairCss(`#${e.id}>.text-output`, 'padding', fluidPad(r.k));
   }
   for (const ps of ['before', 'after']) if (r[ps]) CSS.push(pseudoCss(`#${e.id}>.text-output::${ps}`, r[ps]));
   if (r.before || r.after) CSS.push(`#${e.id}>.text-output{position:relative}`);
@@ -298,16 +335,16 @@ function listEl(r) {
   fontFamilyCss(e.id, li0.cs);
   const U = `#${e.id} :is(ul,ol)`, L = `#${e.id} :is(ul,ol)>li`;
   // list layout (grid, flex) copied as is, desktop then mobile
-  const lay = (rr) => { const x = rr.cs, o = [`display:${x.display}`, 'margin:0', 'padding:0', 'list-style:none']; for (const p of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns', 'gridAutoFlow']) if (x[p]) o.push(`${kebab(p)}:${p === 'gridTemplateColumns' ? fluidTracks(rr) : x[p]}`); return o.join(';'); };
+  const lay = (rr) => { const x = rr.cs, o = [`display:${x.display}`, 'margin:0', 'padding:0', 'list-style:none']; for (const p of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns', 'gridAutoFlow']) if (x[p]) o.push(`${kebab(p)}:${p === 'gridTemplateColumns' ? fluidTracks(rr) : /Gap$/.test(p) && x[p] !== 'normal' ? (fluidOf(r.k, (y) => n(y.cs[p])) || ZERO)[rr === r ? 'd' : 'm'] : x[p]}`); return o.join(';'); };
   CSS.push(`#${e.id}>.text-output{padding:0 !important}${U}{${lay(r)}}`);
   if (mr) mob(`${U}{${lay(mr)}}`);
-  const liCss = (li) => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `line-height:${lh(x)}px`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
+  const liCss = (li, v = 'd') => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `font-size:${fluidFont(li)[v]} !important`, `line-height:${lhRatio(x)}`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
   CSS.push(`${L}{${liCss(li0)}}${L}::before{display:none !important}`);
   // block list: gap measured between two lines (margins of the site's <li>)
   for (const [v, rr] of [['d', r], ['m', mr]]) {
     if (!rr || /grid|flex/.test(rr.cs.display)) continue;
     const ls2 = rr.kids.filter((x) => x.el).map((x) => rec(v, x.el)).filter(visible);
-    if (ls2.length > 1) (v === 'd' ? CSS : CSSM).push(`${L}+li{margin-top:${r2(B(ls2[1]).y - B(ls2[0]).b)}px !important}`);
+    if (ls2.length > 1) { const sp = (vv) => { const x = rec(vv, r.k); if (!x) return null; const l = x.kids.filter((y) => y.el).map((y) => rec(vv, y.el)).filter(visible); return l.length > 1 ? r2(B(l[1]).y - B(l[0]).b) : null; }; const a = sp('d'), b2 = sp('m'), t2 = VT ? sp('t') : undefined; (v === 'd' ? CSS : CSSM).push(`${L}+li{margin-top:${fluid(a ?? b2, b2 ?? a, t2)[v]} !important}`); }
   }
   // the site's numbers (::marker): numbered list, indent = text position
   if (numbered) {
@@ -315,7 +352,7 @@ function listEl(r) {
     CSS.push(`${U}{list-style:${li0.cs.listStyleType || 'decimal'} outside !important;padding-left:${indent}px !important}${L}{display:list-item !important;list-style:inherit !important}${L}::marker{font-family:${li0.marker.fontFamily || li0.cs.fontFamily};font-size:${li0.marker.fontSize || li0.cs.fontSize};color:${li0.marker.color || li0.cs.color};font-weight:${li0.marker.fontWeight || li0.cs.fontWeight}}`);
     if (mr) { const mli = rec('m', li0.k); if (mli) mob(`${U}{padding-left:${r2(B(mli).x - B(mr).x)}px !important}`); }
   }
-  if (mli0) mob(`${L}{${liCss(mli0)}}`);
+  if (mli0) mob(`${L}{${liCss(mli0, 'm')}}`);
   // each bullet's icon: the site's own (SVG), as ::before (hides the native icon)
   lis.forEach((li, i) => {
     const ic = iconOf(li);
@@ -350,9 +387,9 @@ function svgEl(s, box) {
   if (box) {
     // icon box (background, radius, padding): on the element itself
     const bb = B(box), p = pad(box.cs);
-    CSS.push(`#${e.id}{${[...visualCss(box.cs), 'box-sizing:border-box', `width:${r2(bb.w)}px`, `height:${r2(bb.h)}px`, `padding:${r2(b.y - bb.y - borders(box.cs).t)}px 0 0 ${r2(b.x - bb.x - borders(box.cs).l)}px`].join(';')}}`);
-    const mbx = rec('m', box.k);
-    if (mbx && visible(mbx) && ms) { const m = B(mbx), mb = B(ms); mob(`#${e.id}{width:${r2(m.w)}px;height:${r2(m.h)}px;padding:${r2(mb.y - m.y - borders(mbx.cs).t)}px 0 0 ${r2(mb.x - m.x - borders(mbx.cs).l)}px}`); }
+    const cx = Math.abs((b.x - bb.x) - (bb.r - b.r)) < 2, cy = Math.abs((b.y - bb.y) - (bb.b - b.b)) < 2;
+    CSS.push(`#${e.id}{${[...visualCss(box.cs), 'box-sizing:border-box', `display:flex;align-items:${cy ? 'center' : 'flex-start'};justify-content:${cx ? 'center' : 'flex-start'}`].join(';')}}`);
+    pairCss('#' + e.id, 'padding', fluidPad(box.k)); pairCss('#' + e.id, 'width', fluidOf(box.k, (x) => B(x).w)); pairCss('#' + e.id, 'height', fluidOf(box.k, (x) => B(x).h));
   }
   return e;
 }
@@ -397,8 +434,9 @@ function buttonEl(r) {
   fontFamilyCss(e.id, c);
   const Bt = `#${e.id}_btn`;
   const b = B(r);
-  CSS.push(`${Bt}{${[...visualCss(c, { noBackground: !c.backgroundImage }), 'box-sizing:border-box', `width:${/^inline/.test(c.display) ? 'fit-content' : '100%'}`, 'max-width:100%', `min-height:${r2(b.h)}px`, `text-align:${c.textAlign || 'center'}`, 'display:block'].join(';')}}#${e.id} .main-heading-group{display:block}#${e.id} .main-heading-button{line-height:${lh(c)}px;white-space:${singleLine(r) ? 'nowrap' : (c.whiteSpace || 'normal')};font-style:${c.fontStyle || 'normal'}}#${e.id} .button-icon-start,#${e.id} .button-icon-end{display:none}`);
-  if (mr && visible(mr)) mob(`#${e.id} .main-heading-button{white-space:${mr.cs.whiteSpace || 'normal'}}${Bt}{width:${/^inline/.test(mr.cs.display) ? 'fit-content' : '100%'};min-height:${r2(B(mr).h)}px}#${e.id} .main-heading-button{line-height:${lh(mr.cs)}px}`);
+  CSS.push(`${Bt}{${[...visualCss(c, { noBackground: !c.backgroundImage }), 'box-sizing:border-box', `width:${/^inline/.test(c.display) ? 'fit-content' : '100%'}`, 'max-width:100%', `text-align:${c.textAlign || 'center'}`, 'display:block'].join(';')}}#${e.id} .main-heading-group{display:block}#${e.id} .main-heading-button{line-height:${lhRatio(c)};white-space:${c.whiteSpace || 'normal'};font-style:${c.fontStyle || 'normal'}}#${e.id} .button-icon-start,#${e.id} .button-icon-end{display:none}`);
+  if (mr && visible(mr)) mob(`#${e.id} .main-heading-button{white-space:${mr.cs.whiteSpace || 'normal'}}${Bt}{width:${/^inline/.test(mr.cs.display) ? 'fit-content' : '100%'}}#${e.id} .main-heading-button{line-height:${lhRatio(mr.cs)}}`);
+  pairCss(`#${e.id} .main-heading-button`, 'font-size', fluidFont(r), ' !important');
   // icon (or thumbnail) at the start / end of the button: the site's SVG as ::before / ::after of the native label
   const ic = iconOf(r);
   if (ic && typeof ic === 'object') {
@@ -433,42 +471,55 @@ function placeVertically(items, cont, v, colId) {
   for (const it of items) {
     const r = rec(v, it.k); if (!visible(r)) continue;
     const b = it.box ? it.box(v) : lineBox(r);
-    const mt = r2(b.y - (prev ? prev.b : cont.y));
+    const measured = b.y - (prev ? prev.b : cont.y);
+    // the space the site declares (margins, collapsed in normal flow; + the gap in a flex/grid column), not the
+    // measured distance — used when it explains the measure; otherwise (flattened wrappers) the measure, rounded
+    const pa = r.p && rec(v, r.p), flexish = !!pa && /flex|grid/.test(pa.cs.display || '');
+    const pmb = prev ? n(prev.rec.cs.marginBottom) : 0, cmt = n(r.cs.marginTop);
+    const sameParent = prev && prev.rec.p === r.p;
+    const declared = flexish ? pmb + cmt + (sameParent ? n(pa.cs.rowGap) : 0) : Math.max(pmb, cmt);
+    const mt = Math.abs(declared - measured) <= 3 ? r2(declared) : Math.abs(measured) < 1 ? 0 : Math.round(measured);
     const left = r2(b.x - cont.x), w = r2(b.w);
     out.push({ ...it, mt, left, w, full: Math.abs(w - cont.w) < 1.5 && Math.abs(left) < 1 });
-    prev = b;
+    prev = { ...b, rec: r };
   }
   return out;
 }
-function verticalRules(colId, items, cont, v) {
+function verticalRules(colId, items, cont, v, other, tab) {
   const L = placeVertically(items, cont, v, colId);
+  // the same items in the other view (spacing between them = a fluid value from phone to computer)
+  const O = {}; if (other) for (const it of placeVertically(items, other.cont, other.v, colId)) O[it.id] = it;
+  const T = {}; if (tab) for (const it of placeVertically(items, tab.cont, 't', colId)) T[it.id] = it;
   const R = [];
   for (const it of L) {
-    const sel = `#${it.id}`;
-    const o = [`margin-top:${it.mt}px !important`];
+    const sel = '#' + it.id;
+    const o2 = O[it.id];
+    const D = v === 'd' ? it.mt : o2?.mt, M = v === 'm' ? it.mt : o2?.mt;
+    const mt = fluid(D ?? M, M ?? D, VT ? (T[it.id] ? T[it.id].mt : null) : undefined)[v];
+    const o = ['margin-top:' + mt + ' !important'];
     if (!it.full) {
-      // fluid placement: centred → auto margins; flush right → auto left margin; wide → width in %;
-      // otherwise a fixed offset. The page then stays right at every width (phones 360-430, laptops 1280-1920).
+      // placement by intent, never a measured offset: centred → auto margins; flush right → auto left margin;
+      // otherwise flush left. Width: the site's max-width, its content size, or a share of the column (%).
       const gapR = r2(cont.w - it.left - it.w);
       const centred = Math.abs(it.left - gapR) < 2, right = !centred && Math.abs(gapR) < 1.5;
-      const wide = it.w > cont.w * 0.8;
-      const Wpx = it.kind === 'text' ? r2(it.w + 1) : it.w;
-      // the reason for the width on the site: max-width → same max-width; content size → fit-content; otherwise %
       const rr = rec(v, it.k), x = rr.cs, mw = /px$/.test(x.maxWidth || '') ? n(x.maxWidth) : 0;
-      const fitsContent = /^inline/.test(x.display) || (/grid|flex/.test(x.display) && it.kind === 'list') || it.kind === 'button' || it.kind === 'svg' || it.kind === 'image';
-      if (mw && Math.abs(mw - it.w) < 2) o.push('width:100% !important', `max-width:${r2(mw)}px !important`);
-      // intent rather than measurement: a text takes its column (centred if centred), no measured width imposed
+      const pct = r2(it.w / cont.w * 100) + '%';
+      const pa = rr.p && rec(v, rr.p), flexItem = !!pa && /flex/.test(pa.cs.display || '') && !/column/.test(pa.cs.flexDirection || '');
+      if (mw && Math.abs(mw - it.w) < 2) o.push('width:100% !important', 'max-width:' + r2(mw) + 'px !important');
+      else if (flexItem && it.kind === 'row') o.push('width:fit-content !important', 'max-width:' + (mw ? r2(mw) + 'px' : '100%') + ' !important');
       else if (it.kind === 'text') o.push(singleLine(rr) ? 'width:fit-content !important' : 'width:100% !important', 'max-width:100% !important');
-      else if (fitsContent) o.push(`width:${it.kind === 'text' || it.kind === 'list' || (it.kind === 'button' && /^inline/.test(x.display)) ? 'fit-content' : Wpx + 'px'} !important`, 'max-width:100% !important');
-      else o.push(`width:${wide || v === 'm' ? r2(it.w / cont.w * 100) + '%' : Wpx + 'px'} !important`, 'max-width:100% !important');
-      o.push(`margin-left:${centred || right ? 'auto' : wide ? r2(it.left / cont.w * 100) + '%' : it.left + 'px'} !important`, `margin-right:${centred ? 'auto' : '0'} !important`);
+      else if (it.kind === 'list' || it.kind === 'button') o.push('width:fit-content !important', 'max-width:100% !important');
+      else if (it.kind === 'svg') o.push('width:' + it.w + 'px !important', 'max-width:100% !important'); // icon: its own size
+      else o.push('width:' + pct + ' !important', 'max-width:100% !important');
+      const offset = !centred && !right && it.left > 1.5 ? r2(it.left / cont.w * 100) + '%' : '0';
+      o.push('margin-left:' + (centred || right ? 'auto' : offset) + ' !important', 'margin-right:' + (centred ? 'auto' : '0') + ' !important');
     }
-    else o.push('margin-left:0 !important', 'margin-right:0 !important', 'width:100% !important');
+    else { const fx = rec(v, it.k).cs, fmw = /px$/.test(fx.maxWidth || '') ? n(fx.maxWidth) : 0; o.push('margin-left:0 !important', 'margin-right:0 !important', 'width:100% !important'); if (fmw) o.push('max-width:' + r2(fmw) + 'px !important'); } // the site's max-width stays (the box may grow at other widths)
     if (it.kind === 'text' && !it.full) o.push('align-self:flex-start');
-    R.push(`${sel}{${o.join(';')}}`);
+    R.push(sel + '{' + o.join(';') + '}');
   }
   // elements hidden in this view
-  for (const it of items) { const r = rec(v, it.k); if (!visible(r)) R.push(hideRule(v, `#${it.id}`)); }
+  for (const it of items) { const r = rec(v, it.k); if (!visible(r)) R.push(hideRule(v, '#' + it.id)); }
   return R;
 }
 
@@ -562,7 +613,7 @@ function fillColumn(col, r, opts = {}) {
     const e = isButton(a) ? buttonEl(a) : isText(a) ? textEl(a) : iconBox(a) ? svgEl(svgKids(a)[0], a) : null;
     if (!e) { notes.push(`Absolute element not converted: ${a.tag}.${a.cls}`); continue; }
     MAP[a.k] = e.id; col.child.push(e.id); ALL.push(e);
-    for (const v of ['d', 'm']) { const ar = rec(v, a.k), rr = rec(v, r.k); if (!visible(ar) || !rr) continue; const ab = B(ar), rb = B(rr); const cx = Math.abs(ab.x + ab.w / 2 - (rb.x + rb.w / 2)) < 2; const oneLine = singleLine(ar); (v === 'd' ? CSS : CSSM).push(`${oneLine ? `#${e.id} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important}` : ''}#${e.id}{position:absolute !important;${cx ? 'left:50%;transform:translateX(-50%)' : `left:${r2(ab.x - rb.x)}px`};top:${r2(ab.y - rb.y)}px;width:${oneLine ? 'max-content' : r2(ab.w + 1) + 'px'};max-width:none !important;margin:0 !important;z-index:${ar.cs.zIndex && ar.cs.zIndex !== 'auto' ? ar.cs.zIndex : 2}}`); }
+    for (const v of ['d', 'm']) { const ar = rec(v, a.k), rr = rec(v, r.k); if (!visible(ar) || !rr) continue; const ab = B(ar), rb = B(rr); const cx = Math.abs(ab.x + ab.w / 2 - (rb.x + rb.w / 2)) < 2; const oneLine = singleLine(ar); (v === 'd' ? CSS : CSSM).push(`${oneLine ? `#${e.id} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important}` : ''}#${e.id}{position:absolute !important;${cx ? 'left:50%;transform:translateX(-50%)' : `left:${r2((ab.x - rb.x) / rb.w * 100)}%`};top:${r2(ab.y - rb.y)}px;width:${oneLine ? 'max-content' : r2(ab.w + 1) + 'px'};max-width:none !important;margin:0 !important;z-index:${ar.cs.zIndex && ar.cs.zIndex !== 'auto' ? ar.cs.zIndex : 2}}`); }
     CSS.push(`#${col.id}{position:relative}`);
   }
   // clickable card: content + covering button
@@ -572,18 +623,32 @@ function fillColumn(col, r, opts = {}) {
   for (const v of ['d', 'm']) {
     const rr = rec(v, r.k); if (!rr || !visible(rr)) continue;
     const ct = contentBox(rr);
-    const R = verticalRules(col.id, items, ct, v);
+    // content held at the bottom / in the middle of the box on the site (flex alignment): same in the column
+    const va = vAlign(rr);
+    const ov = v === 'd' ? 'm' : 'd', orr = rec(ov, r.k);
+    const trr = VT && v === 'd' ? rec('t', r.k) : null;
+    const R = verticalRules(col.id, items, ct, v, orr && visible(orr) && horizontal(orr, ov) === horizontal(rr, v) ? { v: ov, cont: contentBox(orr) } : null, trr && visible(trr) && horizontal(trr, 't') === horizontal(rr, v) ? { cont: contentBox(trr) } : null);
     // the box changes direction in this view (column on desktop, row on mobile): so does the GHL column
     if (horizontal(rr, v) && !horizontal(r, 'd')) {
       const x = rr.cs;
       R.push(`#${col.id}>.inner{flex-direction:row !important;flex-wrap:${x.flexWrap || 'nowrap'} !important;align-items:${x.alignItems || 'flex-start'} !important;justify-content:${x.justifyContent || 'flex-start'} !important;column-gap:${x.columnGap || '0px'};row-gap:${x.rowGap || '0px'}}`);
       for (const it of items) R.push(`#${it.id}{margin:0 !important;width:auto !important;max-width:none !important;flex:none}`);
     }
+    if (va) {
+      R.push('#' + col.id + '{display:flex !important;flex-direction:column !important}#' + col.id + '>.inner{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;justify-content:' + va + ' !important}');
+      const first = items.find((it) => visible(rec(v, it.k))); if (first) R.push('#' + first.id + '{margin-top:0 !important}');
+    }
     (v === 'd' ? CSS : CSSM).push(...R);
   }
   return items;
 }
 
+/** vertical position of a box's content set by flex alignment on the site (center / flex-end), or null */
+function vAlign(rr) {
+  const x = rr.cs; if (!/flex/.test(x.display || '')) return null;
+  const a = /column/.test(x.flexDirection || '') ? justifyOf(x.justifyContent) : alignOf(x.alignItems);
+  return a === 'center' || a === 'flex-end' ? a : null;
+}
 function columnFor(r) {
   const col = mkCol(r, r.cls.split(' ')[0] || r.tag);
   MAP[r.k] = MAP[r.k] || col.id;
@@ -601,13 +666,29 @@ function tallerThanContent(rr, v) {
 }
 /** min-height declared by the site in px (0 if none) */
 const siteMin = (rr) => (/px$/.test(rr.cs.minHeight || '') ? r2(n(rr.cs.minHeight)) : 0);
+/** padding of a site box, fluid side by side (phone value → computer value) */
+function fluidPad(k) {
+  const d = rec('d', k), m = rec('m', k);
+  const pd = d && visible(d) ? pad(d.cs) : null, pm = m && visible(m) ? pad(m.cs) : null;
+  const P2 = pd || pm, Q = pm || pd, tr = VT ? rec('t', k) : null, pt = tr && visible(tr) ? pad(tr.cs) : null;
+  const sides = ['t', 'r', 'b', 'l'].map((x) => fluid(P2[x], Q[x], VT ? (pt ? pt[x] : null) : undefined));
+  return { d: sides.map((y) => y.d).join(' '), m: sides.map((y) => y.m).join(' ') };
+}
+/** stretched by its parent (grid / flex with align-items stretch): the row's own stretch gives it its height */
+const stretched = (rr, v) => { const pa = rr.p && rec(v, rr.p); return !!pa && /flex|grid/.test(pa.cs.display || '') && alignOf(pa.cs.alignItems) === 'stretch' && !/column/.test(pa.cs.flexDirection || ''); };
+/** minimum height: the one the site declares, or — for a box taller than its content that nothing stretches
+ *  (fixed height) — its height, fluid from phone to computer. Otherwise none: the content gives the height. */
+function fluidMin(k) {
+  const get = (rr, v) => (siteMin(rr) || (tallerThanContent(rr, v) && !stretched(rr, v) && flowKids(rr, v).length ? r2(B(rr).h) : 0));
+  return fluidOf(k, get) || ZERO;
+}
 /** visuals, padding, height of a site box applied to a GHL column (desktop + mobile) */
 function boxStyle(id, r) {
+  const padding = fluidPad(r.k), minH = fluidMin(r.k);
   for (const v of ['d', 'm']) {
-    const rr = rec(v, r.k); if (!rr || !visible(rr)) { if (v === 'm' && rr) CSSM.push(`#${id}{display:none !important}`); continue; }
-    const p = pad(rr.cs), b = B(rr);
-    const o = [...visualCss(rr.cs), 'box-sizing:border-box', `padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px !important`, v === 'm' && !tallerThanContent(rr, v) ? `min-height:${siteMin(rr)}px` : `min-height:${r2(b.h)}px`];
-    (v === 'd' ? CSS : CSSM).push(`#${id}{${o.join(';')}}#${id}>.inner{min-height:0}`);
+    const rr = rec(v, r.k); if (!rr || !visible(rr)) { if (v === 'm' && rr) CSSM.push('#' + id + '{display:none !important}'); continue; }
+    const o = [...visualCss(rr.cs), 'box-sizing:border-box', 'padding:' + padding[v] + ' !important', 'min-height:' + minH[v]];
+    (v === 'd' ? CSS : CSSM).push('#' + id + '{' + o.join(';') + '}#' + id + '>.inner{min-height:0}');
   }
 }
 function decorations(id, r) {
@@ -655,47 +736,68 @@ function nestedRow(c) {
   placeRow(row, c, cols, false);
   return row;
 }
-/** Row CSS: wrapping, width and offset of each column (as a share of the box), desktop + mobile */
+/** Row CSS, by intent: the site's direction, justification, alignment and gaps (fluid from phone to computer);
+ *  cells sized like the site's tracks (shares of the width) or by their content — never a measured offset. */
+function rowGaps(c, cols) {
+  // gap of a view: the site's declared gap, otherwise the space measured between two cells of a line / two lines
+  const one = (v) => {
+    const rc = rec(v, c.k); if (!rc || !visible(rc)) return null;
+    const kids = cols.map((x) => rec(v, x.k)).filter(visible);
+    const L = visualLines(kids, v);
+    const line = L.find((l) => l.items.length > 1);
+    const col = line ? r2(B(line.items[1]).x - B(line.items[0]).r) : 0;
+    const row = L.length > 1 ? r2(L[1].y - L[0].b) : 0;
+    const cg = rc.cs.columnGap && rc.cs.columnGap !== 'normal' ? n(rc.cs.columnGap) : null, rg = rc.cs.rowGap && rc.cs.rowGap !== 'normal' ? n(rc.cs.rowGap) : null;
+    return { col: cg ?? col, row: rg ?? row, lines: L, rc };
+  };
+  return { d: one('d'), m: one('m'), t: VT ? one('t') : undefined };
+}
 function placeRow(row, c, cols, single) {
+  const G2 = single ? null : rowGaps(c, cols);
+  const both = (key) => { const a = G2.d?.[key], b = G2.m?.[key]; return fluid(a ?? b ?? 0, b ?? a ?? 0, G2.t === undefined ? undefined : G2.t ? G2.t[key] : null); };
   for (const v of ['d', 'm']) {
-    const rc = rec(v, c.k); if (!rc || !visible(rc)) { if (v === 'm' && rc) mob(`#${row.id}{display:none !important}`); continue; }
+    const rc = rec(v, c.k); if (!rc || !visible(rc)) { if (v === 'm' && rc) mob('#' + row.id + '{display:none !important}'); continue; }
     const R = v === 'd' ? CSS : CSSM;
     if (single) {
       // single-column row = the box itself (its width and position in its parent: via the vertical rules)
-      R.push(`#${row.id}{width:100%}#${row.id}>.inner{display:block}#${cols[0].col.id}{width:100% !important}`);
+      R.push('#' + row.id + '{width:100%}#' + row.id + '>.inner{display:block}#' + cols[0].col.id + '{width:100% !important}');
       continue;
     }
-    const ct = contentBox(rc), Wc = ct.r - ct.x;
-    const kids = cols.map((x) => ({ ...x, r: rec(v, x.k) })).filter((x) => visible(x.r));
-    const L = visualLines(kids.map((x) => x.r), v);
-    R.push(`#${row.id}>.inner{display:flex !important;flex-direction:row !important;flex-wrap:wrap !important;align-items:flex-start !important;width:100%;padding:0}`);
-    if (L.length > 1 && L.every((li) => li.items.length === 1)) R.push(`#${row.id}>.inner{flex-direction:column !important;flex-wrap:nowrap !important}`);
+    const x = rc.cs, ct = contentBox(rc), Wc = ct.r - ct.x;
+    const kids = cols.map((it) => ({ ...it, r: rec(v, it.k) })).filter((it) => visible(it.r));
+    const L = G2[v].lines;
+    const stacked = L.length > 1 && L.every((li) => li.items.length === 1);
+    const grid = /grid/.test(x.display || '');
+    const spaced = /space-between/.test(x.justifyContent || '') && !grid;
+    // the gap in the "space-between" direction is free; otherwise the site's gap, fluid
+    const colGap = spaced && (!x.columnGap || x.columnGap === 'normal') ? '0px' : both('col')[v], rowGap = both('row')[v];
+    R.push('#' + row.id + '>.inner{display:flex !important;flex-direction:' + (stacked ? 'column' : 'row') + ' !important;flex-wrap:' + (stacked || (!grid && !/^wrap/.test(x.flexWrap || '') && L.length === 1) ? 'nowrap' : 'wrap') + ' !important;'
+      + 'justify-content:' + (stacked ? 'flex-start' : justifyOf(x.justifyContent)) + ' !important;align-items:' + (stacked ? alignOf(grid ? 'stretch' : x.alignItems) : alignOf(x.alignItems)) + ' !important;'
+      + 'column-gap:' + colGap + ' !important;row-gap:' + rowGap + ' !important;width:100%;padding:0}');
     // row that scrolls horizontally on the site (carousel): a single scrolling line, snapping on each cell
-    if (/auto|scroll/.test(rc.cs.overflowX || '') || /\s(auto|scroll)$/.test(rc.cs.overflow || '')) R.push(`#${row.id}>.inner{flex-wrap:nowrap !important;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}#${row.id}>.inner::-webkit-scrollbar{display:none}${cols.map((x) => `#${x.col.id}`).join(',')}{flex:none !important;scroll-snap-align:start}`);
-    // fixed width on the site (same width on desktop and mobile: pill, icon) → px; otherwise a share of the
-    // remaining space, like a site grid: calc((100 % − gaps − fixed cells) × share) → right at every width
-    const isFixed = (it) => { const o = rec(v === 'd' ? 'm' : 'd', it.k); return o && visible(o) && Math.abs(B(o).w - B(it).w) < 1; };
+    if (/auto|scroll/.test(x.overflowX || '') || /\s(auto|scroll)$/.test(x.overflow || '')) R.push('#' + row.id + '>.inner{flex-wrap:nowrap !important;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}#' + row.id + '>.inner::-webkit-scrollbar{display:none}' + cols.map((it) => '#' + it.col.id).join(',') + '{flex:none !important;scroll-snap-align:start}');
     for (const li of L) {
-      const bx = li.items.map(lineBox), n0 = li.items.length;
-      const gaps = bx.slice(1).map((b, i) => r2(b.x - bx[i].r));
-      const lead = r2(bx[0].x - ct.x), trail = r2(ct.r - bx[n0 - 1].r);
-      const full = Math.abs(lead) < 2 && Math.abs(trail) < 2, centred = !full && Math.abs(lead - trail) < 2;
-      const G = gaps.reduce((a, g) => a + g, 0);
-      const fixed = li.items.map(isFixed), fixedSum = bx.reduce((a, b, i) => a + (fixed[i] ? b.w : 0), 0), fluidSum = bx.reduce((a, b, i) => a + (fixed[i] ? 0 : b.w), 0);
-      li.items.forEach((it, i) => {
-        const x = kids.find((kk) => kk.r === it); const b = bx[i];
-        const mt = r2(b.y - li.y);
-        const lineGap = L.indexOf(li) > 0 ? r2(li.y - L[L.indexOf(li) - 1].b) : r2(li.y - ct.y);
-        const w = fixed[i] || !full || !fluidSum ? `${r2(b.w)}px` : `calc((100% - ${r2(G + fixedSum + 0.5)}px) * ${Math.round(b.w / fluidSum * 10000) / 10000})`;
-        // full line of fixed cells (space-between): the largest gap stretches (otherwise rounding breaks the line)
-        const stretched = full && !fluidSum && gaps.length ? gaps.indexOf(Math.max(...gaps)) : -1;
-        const ml = i === 0 ? (full ? '0px' : centred ? 'auto' : `${lead}px`) : (i - 1 === stretched ? 'auto' : `${gaps[i - 1]}px`);
-        const mr = i === n0 - 1 ? (centred ? 'auto' : full ? '0px' : 'auto') : '0px';
-        R.push(`#${x.col.id}{flex:0 0 auto !important;width:${w} !important;max-width:100% !important;margin-left:${ml} !important;margin-right:${mr} !important;margin-top:${r2(lineGap + mt)}px !important;min-height:${v === 'm' && L.length > 1 && n0 === 1 && !tallerThanContent(it, v) ? 0 : r2(b.h)}px}`);
+      const items = li.items, nI = items.length;
+      const bx = items.map(lineBox);
+      const lead = r2(bx[0].x - ct.x), trail = r2(ct.r - bx[nI - 1].r);
+      const full = Math.abs(lead) < 2 && Math.abs(trail) < 2;
+      // cells that share the width like the site's tracks: grid, or flex children that grow
+      const shares = !stacked && full && (grid || items.some((it) => n(it.cs.flexGrow) > 0)) && nI > 1;
+      const sum = bx.reduce((a, b) => a + b.w, 0);
+      items.forEach((it, i) => {
+        const k = kids.find((kk) => kk.r === it); if (!k) return;
+        const o = ['flex:' + (shares ? '0 0 auto' : '0 1 auto') + ' !important', 'max-width:100% !important', 'margin:0 !important'];
+        if (shares) o.push('min-width:0'); // grid track; a content-sized cell never shrinks below its longest word (like the site)
+        if (shares) o.push('width:calc((100% - ' + (nI - 1) + ' * ' + colGap + ' - 0.5px) * ' + Math.round(bx[i].w / sum * 10000) / 10000 + ') !important');
+        else if (stacked) o.push(Math.abs(bx[i].w - Wc) < 2 ? 'width:100% !important' : 'width:auto !important');
+        else if (nI === 1 && Math.abs(bx[i].w - Wc) < 2) o.push('width:100% !important'); // alone on a full line (wrapped grid cell)
+        else o.push('width:auto !important');
+        // the site's own max-width on the cell's element (a heading limited to 560 px…)
+        const mw = /px$/.test(it.cs.maxWidth || '') ? n(it.cs.maxWidth) : 0;
+        if (mw) o.push('max-width:' + r2(mw) + 'px !important');
+        R.push('#' + k.col.id + '{' + o.join(';') + '}');
       });
-      // next line: the last cell of the line "pushes" what follows (auto right margin or full line)
     }
-    // visual order = DOM order (the site's lines are in that order)
   }
 }
 
@@ -703,12 +805,15 @@ function placeRow(row, c, cols, single) {
 const illustrations = {};
 function imageEl(r) {
   const url = (cfg.images || {})[r.attrs.src] || absUrl(r.attrs.src || '');
-  const e = G.image(P, url, { alt: r.attrs.alt || '', height: B(r).h, width: B(r).w, fit: r.cs.objectFit || 'fill' });
-  CSS.push(`#${e.id}{${visualCss(r.cs).join(';')}}`);
-  // phone: proportions measured on the site (auto height → right at every phone width)
-  const mr = rec('m', r.k);
-  if (mr && visible(mr)) { const mb = B(mr); const nat = r.natural, fixedH = nat && /cover|contain/.test(mr.cs.objectFit || '') && Math.abs(mb.w / mb.h - nat[0] / nat[1]) > 0.02 * (nat[0] / nat[1]);
-    if (mb.w > 0 && mb.h > 0 && (Math.abs(mb.w - B(r).w) > 2 || Math.abs(mb.h - B(r).h) > 2)) mob(fixedH ? `#${e.id} img{width:100% !important;height:${r2(mb.h)}px !important;object-fit:${mr.cs.objectFit}}` : `#${e.id} img{height:auto !important;aspect-ratio:${r2(mb.w)}/${r2(mb.h)};object-fit:${mr.cs.objectFit || 'cover'}}`); }
+  const e = G.image(P, url, { alt: r.attrs.alt || '', height: B(r).h, fit: r.cs.objectFit || 'fill' });
+  CSS.push('#' + e.id + '{' + visualCss(r.cs).join(';') + '}');
+  // height by intent: a height set on the site (cover/contain with a ratio that is not the photo's) → that
+  // height, fluid from phone to computer; otherwise the photo keeps its proportions at every width
+  const fixed = (x) => { const b2 = B(x), nat = r.natural; return !!nat && /cover|contain/.test(x.cs.objectFit || '') && Math.abs(b2.w / b2.h - nat[0] / nat[1]) > 0.02 * (nat[0] / nat[1]); };
+  const mr = rec('m', r.k), d = B(r), mv = mr && visible(mr) ? mr : null;
+  const fit = r.cs.objectFit || 'cover';
+  if (fixed(r) || (mv && fixed(mv))) { CSS.push('#' + e.id + ' img{width:100% !important;object-fit:' + fit + '}'); pairCss('#' + e.id + ' img', 'height', fluidOf(r.k, (x) => B(x).h), ' !important'); }
+  else CSS.push('#' + e.id + ' img{width:100% !important;height:auto !important;aspect-ratio:' + r2(d.w) + '/' + r2(d.h) + ';object-fit:' + fit + '}');
   return e;
 }
 function cssSelector(k) {
@@ -755,14 +860,14 @@ function section(r, name) {
   for (const v of ['d', 'm']) {
     const rr = rec(v, r.k); if (!rr) continue;
     if (!visible(rr)) { (v === 'd' ? CSS : CSSM).push(hideRule(v, `#${s.id}`)); continue; }
-    const p = pad(rr.cs), b = B(rr);
-    (v === 'd' ? CSS : CSSM).push(`#${s.id}{${[...visualCss(rr.cs, { noBackground: true }), 'box-sizing:border-box', v === 'm' ? `min-height:${siteMin(rr)}px` : `min-height:${r2(b.h)}px`].join(';')}}#${col.id}{padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px !important;box-sizing:border-box}`);
+    const b = B(rr);
+    (v === 'd' ? CSS : CSSM).push(`#${s.id}{${[...visualCss(rr.cs, { noBackground: true }), 'box-sizing:border-box'].join(';')}}#${col.id}{padding:${fluidPad(r.k)[v]} !important;box-sizing:border-box;min-height:${fluidMin(r.k)[v]}}`);
     // site block narrower than the screen (e.g. a 760 px centred <main>): centred column, same max width
     const Vw = v === 'd' ? VD.width : VM.width;
     if (b.w < Vw - 2) {
       const mw = /px$/.test(rr.cs.maxWidth || '') ? n(rr.cs.maxWidth) : r2(b.w);
       const centred = Math.abs(b.x - (Vw - b.r)) < 2;
-      (v === 'd' ? CSS : CSSM).push(`#${col.id}{max-width:${mw}px !important;margin-left:${centred ? 'auto' : r2(b.x) + 'px'} !important;margin-right:${centred ? 'auto' : '0'} !important}`);
+      (v === 'd' ? CSS : CSSM).push(`#${col.id}{max-width:${mw}px !important;margin-left:${centred ? 'auto' : r2(b.x / Vw * 100) + '%'} !important;margin-right:${centred ? 'auto' : '0'} !important}`);
     }
   }
   if (VD.tree[r.k] && !visible(VD.tree[r.k]) && VM.tree[r.k] && visible(VM.tree[r.k])) s.extra.visibility = { value: { hideDesktop: true, hideTablet: true, hideMobile: false } }; // tablet keeps the desktop layout

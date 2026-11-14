@@ -74,7 +74,8 @@ const code = `async (page) => {
   const post = (f, data) => page.request.post(${JSON.stringify(SERVER)} + 'native/' + f, { data });
   const p = await page.context().newPage();
   const res = { url: ${JSON.stringify(url)}, views: {} };
-  for (const [name, w] of [['desktop', ${desktopWidth(cfg)}], ['mobile', 390]]) {
+  // 1024 (real sites only): does each value stay fixed on large screens, or follow the width?
+  for (const [name, w] of [['desktop', ${desktopWidth(cfg)}], ['mobile', 390]${cfg.source === 'figma' || desktopWidth(cfg) <= 1100 ? '' : ", ['tablet', 1024]"}]) {
     await p.setViewportSize({ width: w, height: 900 });
     if (name === 'desktop') await p.goto(res.url, { waitUntil: 'networkidle', timeout: 60000 });
     else await p.reload({ waitUntil: 'networkidle' });

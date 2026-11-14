@@ -39,8 +39,12 @@ const record = function (rootSel) {
     if (/^(script|style|noscript|template|link|meta|head)$/.test(tag)) return;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
+    (window.__dtgEls ||= new Map()).set(k, el);
     const rec = { k, p: parentK, tag, cls: typeof el.className === 'string' ? el.className : (el.getAttribute('class') || ''), box: [r.left + scrollX, r.top + scrollY, r.width, r.height].map((v) => Math.round(v * 100) / 100), cs: styl(cs), attrs: {}, kids: [], txt: [] };
     for (const a of el.attributes) if (ATTRS.test(a.name)) rec.attrs[a.name] = a.value;
+    // margins declared "auto" (mx-auto): getComputedStyle gives their used px value (0 when the box fills its
+    // parent), the computed value keeps "auto" — the box is centred at every width
+    try { const sm = el.computedStyleMap(); const au = (p) => String(sm.get(p)) === 'auto'; const ml = au('margin-left'), mr = au('margin-right'); if (ml || mr) rec.mAuto = (ml ? 'l' : '') + (mr ? 'r' : ''); const dw = String(sm.get('width')); if (dw && dw !== 'auto') rec.dw = dw; const dh = String(sm.get('height')); if (dh && dh !== 'auto') rec.dh = dh; } catch {}
     for (const ps of ['::before', '::after', '::marker']) {
       const pc = getComputedStyle(el, ps);
       if (ps === '::marker' ? (tag === 'li' && pc.content !== 'none' && cs.display === 'list-item' && cs.listStyleType !== 'none') : (pc.content && pc.content !== 'none' && pc.content !== 'normal')) rec[ps.slice(2)] = styl(pc);
@@ -86,6 +90,13 @@ const code = `async (page) => {
     await p.evaluate(async () => { await document.fonts.ready; for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); } scrollTo(0, 0); await new Promise(r => setTimeout(r, 1500)); });
     await post('site-' + name + '.png', await p.screenshot({ fullPage: true }));
     const tree = await p.evaluate(record, null);
+    // heights in screen units (a hero of 100vh): taller window → the box grows as much as the window
+    await p.setViewportSize({ width: w, height: 1200 });
+    await p.waitForTimeout(400);
+    const tall = await p.evaluate(() => { const o = {}; for (const [k, el] of window.__dtgEls || []) o[k] = el.getBoundingClientRect().height; return o; });
+    await p.setViewportSize({ width: w, height: 900 });
+    await p.waitForTimeout(400);
+    for (const [k, h2] of Object.entries(tall)) { const r = tree[k]; if (!r) continue; const h = r.box[3]; if (h > 100 && Math.abs(h2 - h - 300 * h / 900) < 3) r.vh = Math.round(h / 9 * 10) / 10; }
     // dialogs: opened one at a time while measured (coordinates of the open dialog)
     const ids = await p.evaluate(() => [...document.querySelectorAll('dialog')].map((d) => d.id).filter(Boolean));
     const dialogs = {};
@@ -96,6 +107,24 @@ const code = `async (page) => {
       await p.evaluate((id) => document.getElementById(id).close(), id);
     }
     res.views[name] = { width: w, height: await p.evaluate(() => document.documentElement.scrollHeight), background: await p.evaluate(() => getComputedStyle(document.body).backgroundColor), tree, dialogs };
+  }
+  // the site's own breakpoints between the tablet and desktop captures (Tailwind xl = 1280, min-[87.5rem]…):
+  // measured there too, so values that change in steps change at the same widths in GHL
+  if (res.views.tablet) {
+    const bps = await p.evaluate((lim) => {
+      const out = new Set(); const px = (v, u) => (u === 'rem' || u === 'em' ? v * 16 : v);
+      const scan = (rules) => { for (const r of rules) { if (r.media) for (const m of String(r.conditionText || r.media.mediaText).matchAll(/(?:min-width:|width\\s*>=)\\s*([\\d.]+)(px|rem|em)/g)) { const w = Math.round(px(parseFloat(m[1]), m[2])); if (w > lim[0] && w < lim[1]) out.add(w); } if (r.cssRules) scan(r.cssRules); } };
+      for (const ss of document.styleSheets) { try { scan(ss.cssRules); } catch {} }
+      return [...out].sort((a, b) => a - b);
+    }, [1024, ${desktopWidth(cfg)}]);
+    for (const w of bps) {
+      await p.setViewportSize({ width: w, height: 900 });
+      await p.reload({ waitUntil: 'networkidle' });
+      await p.addStyleTag({ content: '::-webkit-scrollbar{display:none}html{scrollbar-width:none}' });
+      await p.waitForTimeout(800);
+      await p.evaluate(async () => { await document.fonts.ready; for (let y = 0; y < document.body.scrollHeight; y += 900) { scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); } scrollTo(0, 0); await new Promise(r => setTimeout(r, 600)); });
+      res.views['w' + w] = { width: w, height: await p.evaluate(() => document.documentElement.scrollHeight), tree: await p.evaluate(record, null), dialogs: {} };
+    }
   }
   res.title = await p.title();
   res.css = await p.evaluate(async () => { const o = []; for (const l of document.querySelectorAll('link[rel="stylesheet"]')) { try { o.push({ href: l.href, text: await (await fetch(l.href)).text() }); } catch {} } for (const s of document.querySelectorAll('style')) o.push({ href: null, text: s.textContent }); return o; });

@@ -24,23 +24,28 @@ function readCapture(c) {
   });
   return {
     url: c.url, title: c.title ?? c.titre,
-    views: { desktop: view(views.desktop), mobile: view(views.mobile), tablet: views.tablet ? view(views.tablet) : null },
+    views: { desktop: view(views.desktop), mobile: view(views.mobile), tablet: views.tablet ? view(views.tablet) : null,
+      ...Object.fromEntries(Object.keys(views).filter((k) => /^w\d+$/.test(k)).map((k) => [k, view(views[k])])) },
     css: (c.css || []).map((x) => ({ href: x.href, text: x.text ?? x.texte })),
     scripts: (c.scripts || []).map((s) => ({ src: s.src, type: s.type, text: s.text ?? s.texte })),
   };
 }
 const cap = readCapture(JSON.parse(fs.readFileSync(path.join(W, 'native', 'page.json'), 'utf8')));
 const VD = cap.views.desktop, VM = cap.views.mobile, VT = cap.views.tablet; // VT: 1024 px, real sites only
+// the site's breakpoints between the tablet and the desktop captures, measured too (w1280, w1400…)
+const VB = Object.keys(cap.views).filter((k) => /^w\d+$/.test(k)).map((k) => cap.views[k]).sort((a, b) => a.width - b.width);
 // display:contents (<picture>, wrapper spans/divs) draws no box: its children belong to its parent, as in the layout
-for (const V of [VD, VM, VT]) {
+for (const V of [VD, VM, VT, ...VB]) {
   if (!V) continue;
   const T = V.tree;
+  // (a piece of text — span, link, em… — stays: it is part of a text, and may be laid out differently on phones)
+  const layoutBox = (k) => k.cs.display === 'contents' && !/^(span|a|b|strong|em|i|small|mark|label|s|u|sup|sub|code)$/.test(k.tag);
   const lift = (kids) => kids.flatMap((c) => {
     const k = c.el && T[c.el];
-    return k && k.cs.display === 'contents' ? lift(k.kids) : [c];
+    return k && layoutBox(k) ? lift(k.kids) : [c];
   });
   for (const r of Object.values(T)) {
-    if (r.cs.display === 'contents' || !r.kids.some((c) => c.el && T[c.el]?.cs.display === 'contents')) continue;
+    if (layoutBox(r) || !r.kids.some((c) => c.el && T[c.el] && layoutBox(T[c.el]))) continue;
     r.kids = lift(r.kids);
     for (const c of r.kids) if (c.el && T[c.el]) T[c.el].p = r.k;
   }
@@ -57,6 +62,7 @@ const hideRule = (v, sel) => (v === 'd' ? `@media (min-width:${BP + 1}px){${sel}
 // ——— Reading the capture ———
 const rec = (v, k) => {
   if (v === 't') return VT ? VT.tree[k] : undefined;
+  if (v[0] === 'w') return cap.views[v]?.tree[k];
   const V = v === 'm' ? VM : VD;
   if (V.tree[k]) return V.tree[k];
   if (k.startsWith('#')) { const id = k.slice(1).split('.')[0]; return V.dialogs[id]?.[k]; }
@@ -94,13 +100,15 @@ function iconOf(r) {
   const i = els.findIndex((c) => c.el === s[0].k);
   return i === 0 ? { svg: s[0], side: 'start' } : i === els.length - 1 ? { svg: s[0], side: 'end' } : 'middle';
 }
-const isText = (r) => !/^(ul|ol|table|svg|img|video|iframe|button|select|input|textarea|dialog)$/.test(r.tag) && textOf(r).trim() && inlineOnly(r) && !['many', 'middle'].includes(iconOf(r));
+const isText = (r) => !/^(ul|ol|table|svg|img|video|iframe|button|select|input|textarea|dialog)$/.test(r.tag) && textOf(r).trim() && inlineOnly(r) && iconOf(r) !== 'many';
 // data-commande / data-faq / data-fermer: attributes of the source site's own markup (popup triggers / close cross)
 const isClick = (r) => (r.tag === 'a' || r.tag === 'button') && (r.attrs['data-commande'] !== undefined || r.attrs['data-faq'] || r.attrs.href || r.tag === 'button');
 const isButton = (r) => isClick(r) && !/^inline$/.test(r.cs.display) && inlineOnly(r) && textOf(r).trim();
 const isList = (r) => /^(ul|ol)$/.test(r.tag) && r.kids.filter((c) => c.el).length > 0 && r.kids.filter((c) => c.el).every((c) => { const li = rec('d', c.el); return li && li.tag === 'li' && isText(li); });
 const iconBox = (r) => r.tag !== 'svg' && !textOf(r).trim() && svgKids(r).length === 1 && r.kids.filter((c) => c.el).length === 1;
-const hasVis = (r) => { const c = r.cs; return !!(c.backgroundColor || c.backgroundImage || n(c.borderTopWidth) || n(c.borderBottomWidth) || n(c.borderLeftWidth) || n(c.borderRightWidth) || c.boxShadow || c.backdropFilter || r.before || r.after || (c.overflow && c.overflow !== 'visible')); };
+// a shadow made only of transparent layers (Tailwind's shadow-none over a ring reset) draws nothing
+const realShadow = (sh) => !!sh && sh !== 'none' && !String(sh).split(/,(?![^(]*\))/).every((l) => /rgba\([^)]*,\s*0\)/.test(l));
+const hasVis = (r) => { const c = r.cs; return !!(c.backgroundColor || c.backgroundImage || n(c.borderTopWidth) || n(c.borderBottomWidth) || n(c.borderLeftWidth) || n(c.borderRightWidth) || realShadow(c.boxShadow) || c.backdropFilter || r.before || r.after || (c.overflow && c.overflow !== 'visible')); };
 
 // ——— Colours and SVG ———
 const svgCode = (s) => {
@@ -126,7 +134,7 @@ function visualCss(c, { noBackground = false } = {}) {
   for (const s of ['Top', 'Right', 'Bottom', 'Left']) if (n(c[`border${s}Width`])) o.push(`border-${s.toLowerCase()}:${borderPx(c[`border${s}Width`])}px ${c[`border${s}Style`] || 'solid'} ${c[`border${s}Color`]}`);
   const rad = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((s) => c[`border${s}Radius`] || '0px');
   if (rad.some((x) => n(x))) o.push(`border-radius:${rad.join(' ')}`);
-  if (c.boxShadow) o.push(`box-shadow:${c.boxShadow}`);
+  if (realShadow(c.boxShadow)) o.push(`box-shadow:${c.boxShadow}`);
   if (c.backdropFilter) o.push(`backdrop-filter:${c.backdropFilter};-webkit-backdrop-filter:${c.backdropFilter}`);
   if (c.filter) o.push(`filter:${c.filter}`);
   if (c.opacity && c.opacity !== '1') o.push(`opacity:${c.opacity}`);
@@ -153,17 +161,42 @@ function line(x1, v1, x2, v2) {
   const slope = (v2 - v1) / (x2 - x1), at0 = v1 - slope * x1;
   return 'clamp(' + Math.min(v1, v2) + 'px, ' + r2(at0) + 'px + ' + Math.round(slope * 10000) / 100 + 'vw, ' + Math.max(v1, v2) + 'px)';
 }
-function fluid(d, m = d, t) {
+function fluid(d, m = d, t, bps) {
   if (t === undefined || !VT) { const one = line(VM.width, m, VD.width, d); return { d: one, m: one }; }
+  if (t !== null && bps && bps.length) {
+    // measured at the site's breakpoints too: a value proportional to the width stays a line; a value that
+    // changes in steps changes at the same widths as on the site (a CSS variable set per breakpoint)
+    const pts = [[VT.width, r2(t)], ...bps.filter(([, v]) => v !== null && v !== undefined).map(([w, v]) => [w, r2(v)]), [VD.width, r2(d)]];
+    const onLine = pts.every(([w, v]) => Math.abs(v - (pts[0][1] + (pts[pts.length - 1][1] - pts[0][1]) * (w - pts[0][0]) / (pts[pts.length - 1][0] - pts[0][0]))) < 0.75);
+    if (!onLine) return { d: stepVar(pts), m: r2(m) + 'px' };
+  }
   return { d: t === null ? r2(d) + 'px' : line(VT.width, t, VD.width, d), m: r2(m) + 'px' };
 }
+// stepped value: --dtgN holds the value of each range, set at the site's own breakpoints
+const STEPS = [];
+function stepVar(pts) {
+  const key = JSON.stringify(pts), old = STEPS.find((x) => x.key === key);
+  if (old) return `var(${old.name})`;
+  const name = '--dtg' + STEPS.length; STEPS.push({ key, name, pts });
+  return `var(${name})`;
+}
+const stepCss = () => {
+  if (!STEPS.length) return [];
+  const o = [`:root{${STEPS.map((x) => `${x.name}:${x.pts[0][1]}px`).join(';')}}`];
+  const widths = [...new Set(STEPS.flatMap((x) => x.pts.slice(1).map(([w]) => w)))].sort((a, b) => a - b);
+  for (const w of widths) {
+    const set = STEPS.map((x) => { const p = x.pts.find(([pw]) => pw === w); return p ? `${x.name}:${p[1]}px` : null; }).filter(Boolean);
+    if (set.length) o.push(`@media (min-width:${w}px){:root{${set.join(';')}}}`);
+  }
+  return o;
+};
 const ZERO = { d: '0px', m: '0px' };
 /** the same measure taken on the site element in each view (falls back to the visible view) */
 function fluidOf(k, get) {
   const one = (v) => { const x = rec(v, k); return x && visible(x) ? get(x, v) : null; };
   const dv = one('d'), mv = one('m'), tv = VT ? one('t') : undefined;
   if (dv === null && mv === null) return null;
-  return fluid(dv ?? mv, mv ?? dv, tv);
+  return fluid(dv ?? mv, mv ?? dv, tv, VB.map((V) => [V.width, one('w' + V.width)]));
 }
 /** one property with a responsive value: computer/tablet rule, plus a phone rule when it differs */
 function pairCss(sel, prop, pair, imp = '') {
@@ -187,7 +220,9 @@ function decorCss(sel, d, ownerBox, v = 'd') {
   const b = B(d);
   const o = ['content:""', 'position:absolute', `left:${r2((b.x - ownerBox.x) / ownerBox.w * 100)}%`, `top:${r2((b.y - ownerBox.y) / ownerBox.h * 100)}%`, `width:${r2(b.w)}px`, `height:${r2(b.h)}px`, 'pointer-events:none', `z-index:${d.cs.zIndex && d.cs.zIndex !== 'auto' ? d.cs.zIndex : 0}`];
   // a layer that covers its box (photo or overlay with inset:0): it covers it at every width, not at a measured size
-  if (Math.abs(b.x - ownerBox.x) < 2 && Math.abs(b.y - ownerBox.y) < 2 && Math.abs(b.w - ownerBox.w) < 2 && Math.abs(b.h - ownerBox.h) < 2) o.splice(2, 4, 'inset:0', 'width:100%', 'height:100%');
+  // a layer stretched across its box on one axis (inset-x-0, inset-y-0) stays stretched on that axis
+  if (Math.abs(b.x - ownerBox.x) < 2 && Math.abs(b.w - ownerBox.w) < 2) { o[2] = 'left:0'; o[4] = 'width:100%'; }
+  if (Math.abs(b.y - ownerBox.y) < 2 && Math.abs(b.h - ownerBox.h) < 2) { o[3] = 'top:0'; o[5] = 'height:100%'; }
   o.push(...visualCss(d.cs));
   // a photo laid out as a background (absolute <img>, object-fit): the box's background image
   const img = decoImg(d, v);
@@ -219,14 +254,22 @@ function htmlOf(r, parentCs, v = 'd', sel = null) {
   const rank = {};
   for (const c of r.kids) {
     if (c.text !== undefined) { s += esc(c.text); continue; }
-    const k = rec(v, c.el); if (!k || k.tag === 'svg') continue;
+    const k = rec(v, c.el); if (!k) continue;
+    // icon between two words ("Made with ♥ by"): drawn inline, at its size (an icon at the start or the end is
+    // drawn by textIcon)
+    if (k.tag === 'svg') { if (iconOf(r) === 'middle' && visible(k)) s += `<span style="display:inline-block;flex:none;width:${r2(B(k).w)}px;height:${r2(B(k).h)}px;vertical-align:middle;background:${dataUrl(svgCode(k)).replace(/"/g, "'")} center/contain no-repeat"></span>`; continue; }
+    // text for screen readers only (sr-only: 1 px, clipped): not shown on the site, not shown here
+    if (/absolute/.test(k.cs.position || '') && B(k).w <= 1 && B(k).h <= 1) continue;
     if (k.tag === 'br') { s += '<br>'; continue; }
+    // a piece of text shown at one width only (lg:hidden / hidden lg:inline: a shorter phrase on phones)
+    const kmv = rec('m', k.k), offD = k.cs.display === 'none', offM = kmv ? kmv.cs.display === 'none' : offD;
+    if (offD && offM) continue;
     const st = [];
     // tags with a default style (em italic, b bold, s struck, small smaller…): the real style is always written
     const UA = /^(em|i|b|strong|s|u|del|a|small|mark|code|sub|sup|cite|q)$/.test(k.tag);
     for (const p of INLINE_PROPS) {
       const a = k.cs[p], b = parentCs[p];
-      if (p === 'display') { if (a && a !== 'inline') st.push(`display:${a}`); continue; }
+      if (p === 'display') { if (offD && !sel) { st.push('display:none'); continue; } const a2 = offD ? kmv?.cs.display : a; if (a2 && a2 !== 'inline' && a2 !== 'none') st.push(`display:${a2}`); continue; }
       if (/^margin/.test(p)) { if (a && n(a)) st.push(`${kebab(p)}:${a}`); continue; }
       if (a === undefined) { if (UA && p === 'textDecorationLine') st.push('text-decoration:none'); continue; }
       if (/^(fontStyle|fontWeight)$/.test(p) && String(a) === String(b)) continue;
@@ -243,10 +286,17 @@ function htmlOf(r, parentCs, v = 'd', sel = null) {
     const href = k.tag === 'a' && k.attrs.href ? ` href="${linkUrl(k.attrs.href)}"` : '';
     rank[tag] = (rank[tag] || 0) + 1;
     const here = sel ? `${sel}>${tag}:nth-of-type(${rank[tag]})` : null;
+    if (here && offD) CSS.push(hideRule('d', here));
+    // a piece laid out differently on phones (contents on computers, a flex line on phones): its phone layout
+    if (here && !offD && !offM && kmv && kmv.cs.display !== k.cs.display) { const x = kmv.cs; mob(`${here}{display:${x.display} !important${/flex|grid/.test(x.display) ? `;flex-direction:${x.flexDirection || 'row'};align-items:${x.alignItems || 'normal'};justify-content:${x.justifyContent || 'normal'};column-gap:${x.columnGap || '0px'};row-gap:${x.rowGap || '0px'}` : ''}}`); }
+    if (here && offM) mob(`${here}{display:none !important}`);
     // different relative size on mobile (e.g. "297 €": 56/16 on desktop, 44/15 on mobile): targeted mobile rule
     const km = rec('m', k.k), rm = rec('m', r.k);
     if (here && km && rm && visible(km) && n(rm.cs.fontSize)) { const rd = n(k.cs.fontSize) / n(r.cs.fontSize), rmo = n(km.cs.fontSize) / n(rm.cs.fontSize); if (Math.abs(rd - rmo) > 0.01) mob(`${here}{font-size:${r2(rmo * 1000) / 1000}em !important}`); }
-    s += `<${tag}${href}${st.length ? ` style="${st.join(';').replace(/"/g, "'")}"` : ''}>${htmlOf(k, k.cs, v, here)}</${tag}>`;
+    // words written by CSS (::before { content: attr(data-mot) }, a phrase shown on phones only): part of the text
+    const pseudoText = (ps) => { const c = ps && ps.content; if (!c || !/^".*"$/s.test(c) || c === '""') return ''; return esc(c.slice(1, -1).replace(/\\(["\\])/g, '$1')); };
+    const pk = offD && kmv ? kmv : k;
+    s += `<${tag}${href}${st.length ? ` style="${st.join(';').replace(/"/g, "'")}"` : ''}>${pseudoText(pk.before)}${htmlOf(k, k.cs, v, here)}${pseudoText(pk.after)}</${tag}>`;
   }
   return s;
 }
@@ -300,6 +350,10 @@ function textEl(r) {
   const layoutCss = (x) => { if (!/flex|grid/.test(x.display || '')) return []; const o = [`display:${x.display.replace('inline-', '')}`]; for (const q of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns']) if (x[q]) o.push(`${kebab(q)}:${x[q]}`); return o; };
   base.push(...layoutCss(c));
   // (no forced single line: a text wraps where the site's text wraps, at every width)
+  // text taller than its box (giant word in a 250 px band, cut by its section): the box keeps the site's
+  // height and the text overflows it, as on the site
+  const tallKid = (x) => x && x.kids.some((q) => q.el && rec(x === r ? 'd' : 'm', q.el) && lh(rec(x === r ? 'd' : 'm', q.el).cs) > B(x).h + 2);
+  if (tallKid(r)) { pairCss(T, 'height', fluidOf(r.k, (x) => B(x).h), ' !important'); CSS.push(`${T}{overflow:visible}#${e.id},#${e.id}>.text-output{overflow:visible !important}`); }
   CSS.push(`${T}{${base.join(';')}}`);
   if (mr && visible(mr)) { const m = [...layoutCss(mr.cs)]; m.push(`white-space:${mr.cs.whiteSpace || 'normal'}`); mob(`${T}{${m.join(';')}}`); }
   if (mr) { const m = []; if (lhRatio(mr.cs) !== lhRatio(c)) m.push(`line-height:${lhRatio(mr.cs)} !important`); if (ls(mr.cs) !== ls(c)) m.push(`letter-spacing:${ls(mr.cs)}px !important`); if (mr.cs.textAlign !== c.textAlign) m.push(`text-align:${mr.cs.textAlign} !important`); if (m.length) mob(`${T}{${m.join(';')}}`); }
@@ -311,6 +365,14 @@ function textEl(r) {
     const centred = (x) => /flex|grid/.test(x.display || '') ? ['display:flex', `align-items:${/center/.test(x.alignItems || '') ? 'center' : 'flex-start'}`, `justify-content:${/center/.test(x.justifyContent || '') || /center/.test(x.textAlign || '') ? 'center' : 'flex-start'}`] : [];
     CSS.push(`#${e.id}>.text-output{${[...vis, 'box-sizing:border-box', ...centred(c)].join(';')}}`);
     pairCss(`#${e.id}>.text-output`, 'padding', fluidPad(r.k));
+    // a height the site declares (h-14 pill, no vertical padding): same height
+    const dhOf = (x) => (x && visible(x) && /^[\d.]+px$/.test(x.dh || '') ? n(x.dh) : 0);
+    if (dhOf(r)) CSS.push(`#${e.id}>.text-output{min-height:${dhOf(r)}px}`);
+    if (mr && dhOf(mr) && dhOf(mr) !== dhOf(r)) mob(`#${e.id}>.text-output{min-height:${dhOf(mr)}px}`);
+    // a label in its own box (pill, badge, tag) on one line on the site: one line here too, whatever a
+    // slightly different text rendering does to its width
+    if (singleLine(r)) CSS.push(`@media (min-width:${BP + 1}px){${T}{white-space:nowrap !important}}`);
+    if (mr && visible(mr) && singleLine(mr)) mob(`${T}{white-space:nowrap !important}`);
   }
   for (const ps of ['before', 'after']) if (r[ps]) CSS.push(pseudoCss(`#${e.id}>.text-output::${ps}`, r[ps]));
   if (r.before || r.after) CSS.push(`#${e.id}>.text-output{position:relative}`);
@@ -369,6 +431,8 @@ function listEl(r) {
   e.wrapper.marginTop = G.px(0); e.wrapper.marginBottom = G.px(0);
   fontFamilyCss(e.id, li0.cs);
   const U = `#${e.id} :is(ul,ol)`, L = `#${e.id} :is(ul,ol)>li`;
+  // an item shown at one width only on the site (a "Services" link for phones): same here
+  lis.forEach((li, i) => { for (const v of ['d', 'm']) { const lr = rec(v, li.k); if (lr && !visible(lr)) (v === 'd' ? CSS : CSSM).push(hideRule(v, `${L}:nth-child(${i + 1})`)); } });
   // list layout (grid, flex) copied as is, desktop then mobile
   const lay = (rr) => { const x = rr.cs, o = [`display:${x.display}`, 'margin:0', 'padding:0', 'list-style:none']; for (const p of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns', 'gridAutoFlow']) if (x[p]) o.push(`${kebab(p)}:${p === 'gridTemplateColumns' ? fluidTracks(rr) : /Gap$/.test(p) && x[p] !== 'normal' ? (fluidOf(r.k, (y) => n(y.cs[p])) || ZERO)[rr === r ? 'd' : 'm'] : x[p]}`); return o.join(';'); };
   CSS.push(`#${e.id}>.text-output{padding:0 !important}${U}{${lay(r)}}`);
@@ -482,6 +546,12 @@ function buttonEl(r) {
     const ps = ic.side === 'end' ? 'after' : 'before';
     CSS.push(`#${e.id} .main-heading-button{display:inline-flex;align-items:center;column-gap:${r2(gap)}px;vertical-align:middle}#${e.id} .main-heading-button::${ps}{content:'';flex:none;width:${r2(sb.w)}px;height:${r2(sb.h)}px;background:${dataUrl(svgCode(ic.svg))} center/contain no-repeat}`);
   }
+  // a height the site declares (h-[52px], no vertical padding): the same height, label in the middle
+  const dh = (x) => (x && /^[\d.]+px$/.test(x.dh || '') ? n(x.dh) : 0);
+  const centred = (x) => /flex|grid/.test(x.cs.display || '') && /center/.test((x.cs.justifyContent || '') + (x.cs.placeItems || '') + (x.cs.alignItems || ''));
+  if (dh(r)) CSS.push(`${Bt}{min-height:${dh(r)}px;display:flex !important;align-items:center;justify-content:${centred(r) ? 'center' : 'flex-start'}}`);
+  if (mr && visible(mr) && dh(mr) !== dh(r)) mob(`${Bt}{min-height:${dh(mr)}px;display:flex !important;align-items:center}`);
+  if (centred(r) && /center/.test(r.cs.justifyContent || '')) CSS.push(`${Bt}{text-align:center}`);
   return e;
 }
 
@@ -542,16 +612,27 @@ function verticalRules(colId, items, cont, v, other, tab) {
       const rr = rec(v, it.k), x = rr.cs, mw = /px$/.test(x.maxWidth || '') ? n(x.maxWidth) : 0;
       const pct = r2(it.w / cont.w * 100) + '%';
       const pa = rr.p && rec(v, rr.p), flexItem = !!pa && /flex/.test(pa.cs.display || '') && !/column/.test(pa.cs.flexDirection || '');
-      if (mw && Math.abs(mw - it.w) < 2) o.push('width:100% !important', 'max-width:' + r2(mw) + 'px !important');
+      // a width the site declares in px (lg:w-[560px]): that width, never wider than the column
+      const dw = /^[\d.]+px$/.test(rr.dw || '') ? n(rr.dw) : 0;
+      if (dw && Math.abs(dw - it.w) < 2) o.push('width:' + r2(dw) + 'px !important', 'max-width:100% !important');
+      else if (mw && Math.abs(mw - it.w) < 2) o.push('width:100% !important', 'max-width:' + r2(mw) + 'px !important');
       else if (flexItem && it.kind === 'row') o.push('width:100% !important', 'max-width:' + r2(it.w) + 'px !important'); // a box as wide as its content
-      else if (it.kind === 'text') o.push(singleLine(rr) ? 'width:' + r2(it.w + 1) + 'px !important' : 'width:100% !important', 'max-width:100% !important');
+      else if (it.kind === 'text') {
+        o.push(singleLine(rr) ? 'width:' + r2(it.w + 1) + 'px !important' : 'width:100% !important', 'max-width:100% !important');
+        if (singleLine(rr)) R.push((v === 'd' ? `@media (min-width:${BP + 1}px){` : '') + `${sel} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important}` + (v === 'd' ? '}' : ''));
+      }
       else if (it.kind === 'list' || it.kind === 'button') o.push('width:' + r2(it.w + 1) + 'px !important', 'max-width:100% !important');
       else if (it.kind === 'svg') o.push('width:' + it.w + 'px !important', 'max-width:100% !important'); // icon: its own size
       else o.push('width:' + pct + ' !important', 'max-width:100% !important');
       const offset = !centred && !right && it.left > 1.5 ? r2(it.left / cont.w * 100) + '%' : '0';
       o.push('margin-left:' + (centred || right ? 'auto' : offset) + ' !important', 'margin-right:' + (centred ? 'auto' : '0') + ' !important');
     }
-    else { const fx = rec(v, it.k).cs, fmw = /px$/.test(fx.maxWidth || '') ? n(fx.maxWidth) : 0; o.push('margin-left:0 !important', 'margin-right:0 !important', 'width:100% !important'); if (fmw) o.push('max-width:' + r2(fmw) + 'px !important'); } // the site's max-width stays (the box may grow at other widths)
+    else {
+      // the site's max-width stays (the box may grow at other widths), placed where the site's margins put it
+      const fr = rec(v, it.k), fx = fr.cs, fmw = /px$/.test(fx.maxWidth || '') ? n(fx.maxWidth) : 0, au = fr.mAuto || '';
+      o.push('margin-left:' + (au.includes('l') ? 'auto' : '0') + ' !important', 'margin-right:' + (au.includes('r') ? 'auto' : '0') + ' !important', 'width:100% !important');
+      if (fmw) o.push('max-width:' + r2(fmw) + 'px !important');
+    }
     if (it.kind === 'text' && !it.full) o.push('align-self:flex-start');
     R.push(sel + '{' + o.join(';') + '}');
   }
@@ -620,7 +701,18 @@ function fillColumn(col, r, opts = {}) {
   const items = []; // { id, k, kind, el }
   const push = (el, k, kind, box) => { items.push({ id: el.id, k, kind, el, box }); };
   const visit = (box) => {
-    for (const c of flowKids(box, 'd')) element(c);
+    // children shown on computers, plus those shown on phones only (mobile buttons, a phone-only line), in the
+    // site's order; a phone-only child is built from the phone layout and hidden on computers
+    const dk = flowKids(box, 'd');
+    const mb = rec('m', box.k);
+    const mOnly = mb && visible(mb) ? flowKids(mb, 'm').filter((c) => !dk.some((d) => d.k === c.k) && !shownOn('d', c.k)) : [];
+    const all = [...dk.map((c) => ({ c })), ...mOnly.map((c) => ({ c, mobile: true }))].sort((a, b) => keyCmp(a.c.k, b.c.k));
+    for (const { c, mobile } of all) {
+      if (!mobile) { element(c); continue; }
+      const swapped = !SWAP; if (swapped) swapView('m');
+      element(rec('d', c.k));
+      if (swapped) swapView('d');
+    }
   };
   const element = (c) => {
     if (c.tag === 'svg') { const e = svgEl(c); MAP[c.k] = e.id; push(e, c.k, 'svg'); return; }
@@ -675,6 +767,25 @@ function fillColumn(col, r, opts = {}) {
       R.push('#' + col.id + '{display:flex !important;flex-direction:column !important}#' + col.id + '>.inner{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;justify-content:' + va + ' !important}');
       const first = items.find((it) => visible(rec(v, it.k))); if (first) R.push('#' + first.id + '{margin-top:0 !important}');
     }
+    // content spread over the box (flex column, justify-content: space-between — menu at the top, title at the
+    // bottom): spread the same way, the site's gap as the smallest space
+    const shown = items.filter((it) => visible(rec(v, it.k)));
+    // rules found on the computer layout only hold there: the phone layout has its own heights
+    const only = (css) => (v === 'd' ? `@media (min-width:${BP + 1}px){${css}}` : css);
+    if (/flex/.test(rr.cs.display || '') && /column/.test(rr.cs.flexDirection || '') && /space-between/.test(rr.cs.justifyContent || '') && shown.length > 1) {
+      R.push(only('#' + col.id + '{display:flex !important;flex-direction:column !important}#' + col.id + '>.inner{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;justify-content:space-between !important;row-gap:' + (rr.cs.rowGap && rr.cs.rowGap !== 'normal' ? rr.cs.rowGap : '0px') + ' !important}'));
+      for (const it of shown) R.push(only('#' + it.id + '{margin-top:0 !important}'));
+    }
+    // an item that fills the height of this box on the site (h-full): it fills it here too
+    const ch = ct.b - ct.y;
+    // (only when this box has a height of its own — a minimum or a share of the screen — to fill)
+    if (shown.length === 1 && ch > 0 && (siteMin(rr) || rr.vh)) {
+      const it = shown[0], ir = rec(v, it.k);
+      if (Math.abs(B(ir).h - ch) < 2 && B(ir).h > 100) {
+        R.push(only('#' + col.id + '>.inner{display:flex !important;flex-direction:column !important}#' + it.id + '{flex:1 1 auto !important}'));
+        if (it.kind === 'row') R.push(only('#' + it.id + '{display:flex !important;flex-direction:column !important}#' + it.id + '>.inner{flex:1 1 auto !important;display:flex !important}'));
+      }
+    }
     (v === 'd' ? CSS : CSSM).push(...R);
   }
   return items;
@@ -698,8 +809,11 @@ function columnFor(r) {
 /** the site box is taller than its content (fixed height, stretching): its minimum height matters */
 function tallerThanContent(rr, v) {
   const kids = flowKids(rr, v); if (!kids.length) return true;
+  // empty space above or below the content (content pushed to the bottom by flex-end counts too)
   const bottom = Math.max(...kids.map((k) => B(k).b + n(k.cs.marginBottom)));
-  return B(rr).b - borders(rr.cs).b - pad(rr.cs).b - bottom > 2;
+  const top = Math.min(...kids.map((k) => B(k).y - n(k.cs.marginTop)));
+  const inner = B(rr).h - borders(rr.cs).t - borders(rr.cs).b - pad(rr.cs).t - pad(rr.cs).b;
+  return inner - (bottom - top) > 2;
 }
 /** min-height declared by the site in px (0 if none) */
 const siteMin = (rr) => (/px$/.test(rr.cs.minHeight || '') ? r2(n(rr.cs.minHeight)) : 0);
@@ -737,8 +851,14 @@ function boxStyle(id, r) {
   if (emptyBox(r)) CSS.push(`#${id} .empty-slot{display:none !important}`);
   for (const v of ['d', 'm']) {
     const rr = rec(v, r.k); if (!rr || !visible(rr)) { if (v === 'm' && rr) CSSM.push('#' + id + '{display:none !important}'); continue; }
-    const o = [...visualCss(rr.cs), 'box-sizing:border-box', 'padding:' + padding[v] + ' !important', 'min-height:' + minH[v]];
-    (v === 'd' ? CSS : CSSM).push('#' + id + '{' + o.join(';') + '}#' + id + '>.inner{min-height:0}');
+    // a box as tall as the screen on the site (100vh hero): the same share of the screen, never below its own minimum
+    const mh = rr.vh ? `max(${minH[v]}, ${rr.vh}svh)` : minH[v];
+    const o = [...visualCss(rr.cs), 'box-sizing:border-box', 'padding:' + padding[v] + ' !important', 'min-height:' + mh];
+    // a minimum height: the content area fills it, so the site's alignment (content at the bottom of a
+    // 580 px band) applies to the whole height
+    const fillCss = `#${id}{display:flex !important;flex-direction:column !important}#${id}>.inner{flex:1 1 auto !important}`;
+    const fill = mh !== '0px' && mh !== '0' ? (v === 'd' ? `@media (min-width:${BP + 1}px){${fillCss}}` : fillCss) : '';
+    (v === 'd' ? CSS : CSSM).push('#' + id + '{' + o.join(';') + '}#' + id + '>.inner{min-height:0}' + fill);
   }
 }
 function decorations(id, r) {
@@ -794,7 +914,7 @@ function nestedRow(c) {
   // horizontal box: the box's visuals on the row, one column per child
   boxStyle(row.id, c); decorations(row.id, c);
   const kids = flowKids(c, 'd');
-  const cols = kids.map((k) => {
+  const cell = (k) => {
     if (isButton(k) || isText(k) || k.tag === 'svg' || isList(k) || iconBox(k) || k.tag === 'img') {
       const col = mkCol(null, 'cell');
       const e = k.tag === 'svg' ? svgEl(k) : iconBox(k) ? svgEl(svgKids(k)[0], k) : isButton(k) ? buttonEl(k) : isList(k) ? listEl(k) : k.tag === 'img' ? imageEl(k) : textEl(k);
@@ -804,10 +924,37 @@ function nestedRow(c) {
       if (k.tag === 'svg' || iconBox(k)) CSS.push(`#${col.id}>.inner{align-items:flex-start}`);
       return { col, k: k.k };
     }
+    // a cell that is itself a row of boxes (Services | Navigation | Contact): a nested row in the cell, so its
+    // children stay side by side instead of being stacked
+    if (horizontal(k) && !hasVis(k) && !absKids(k, 'd').length) {
+      const col = mkCol(null, 'cell');
+      const inner = nestedRow(k);
+      MAP[k.k] = inner.id; col.child = [inner.id]; ALL.push(col);
+      CSS.push(`#${col.id}{padding:0 !important}#${col.id}>.inner{display:block !important}#${inner.id}{width:100% !important;margin:0 !important;max-width:none !important}`);
+      return { col, k: k.k };
+    }
     return { col: columnFor(k), k: k.k };
+  };
+  // cells shown on computers, plus those shown on phones only (round phone / menu buttons), in the site's order;
+  // a phone-only cell is built from the phone layout and hidden on computers
+  const mc = rec('m', c.k);
+  const mOnly = mc && visible(mc) && !SWAP ? flowKids(mc, 'm').filter((x) => !kids.some((d) => d.k === x.k) && !shownOn('d', x.k)) : [];
+  const cols = [...kids.map((k) => ({ k })), ...mOnly.map((k) => ({ k, mobile: true }))].sort((a, b) => keyCmp(a.k.k, b.k.k)).map(({ k, mobile }) => {
+    if (!mobile) return cell(k);
+    swapView('m'); const x = cell(rec('d', k.k)); swapView('d');
+    CSS.push(hideRule('d', '#' + x.col.id));
+    return x;
   });
   row.child = cols.map((x) => x.col.id);
   placeRow(row, c, cols, false);
+  // a link made of several pieces side by side (pill + arrow): one transparent button over the whole row, with
+  // the link's action (a column laid over the others, out of the flow)
+  if (isClick(c) && !isButton(c)) {
+    const zc = mkCol(null, 'link');
+    const z = overlayButton(c, zc.id);
+    zc.child = [z.id]; row.child.push(zc.id); ALL.push(zc, z);
+    CSS.push(`#${row.id}{position:relative}#${zc.id}{position:absolute !important;inset:0;width:auto !important;max-width:none !important;margin:0 !important;padding:0 !important;z-index:5}`);
+  }
   return row;
 }
 /** Row CSS, by intent: the site's direction, justification, alignment and gaps (fluid from phone to computer);
@@ -839,6 +986,8 @@ function placeRow(row, c, cols, single) {
     }
     const x = rc.cs, ct = contentBox(rc), Wc = ct.r - ct.x;
     const kids = cols.map((it) => ({ ...it, r: rec(v, it.k) })).filter((it) => visible(it.r));
+    // a cell hidden at this width (a paragraph shown on computers only): out of the row, not an empty gap
+    for (const it of cols) if (!visible(rec(v, it.k))) R.push(hideRule(v, '#' + it.col.id));
     const L = G2[v].lines;
     const stacked = L.length > 1 && L.every((li) => li.items.length === 1);
     const grid = /grid/.test(x.display || '');
@@ -880,10 +1029,24 @@ function placeRow(row, c, cols, single) {
         if (shares) o.push('width:calc((100% - ' + (nI - 1) + ' * ' + colGap + ' - 0.5px) * ' + Math.round(bx[i].w / sum * 10000) / 10000 + ') !important');
         else if (stacked) o.push(Math.abs(bx[i].w - Wc) < 2 ? 'width:100% !important' : 'width:' + r2(bx[i].w + 1) + 'px !important');
         else if (nI === 1 && Math.abs(bx[i].w - Wc) < 2) o.push('width:100% !important'); // alone on a full line (wrapped grid cell)
-        else o.push('width:' + r2(bx[i].w + 1) + 'px !important'); // its content width; flex-shrink narrows it
+        else {
+          o.push('width:' + r2(bx[i].w + 1) + 'px !important'); // its content width; flex-shrink narrows it
+          // a one-line label at its measured width: one line here too (a slightly wider font rendering would wrap it)
+          if (isText(it) && singleLine(it)) R.push((v === 'd' ? `@media (min-width:${BP + 1}px){` : '') + `#${k.col.id} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important}` + (v === 'd' ? '}' : ''));
+        }
         // the site's own max-width on the cell's element (a heading limited to 560 px…)
         const mw = /px$/.test(it.cs.maxWidth || '') ? n(it.cs.maxWidth) : 0;
         if (mw) o.push('max-width:' + r2(mw) + 'px !important');
+        // the cell's own sizing on the site, when it says so (it holds at every width, not only at the measured one):
+        // a declared width (px, changing at the site's breakpoints, or a % of the row), a cell that grows into the
+        // free space (flex-1), a cell that never shrinks (shrink-0)
+        if (!stacked && nI > 1) {
+          if (/%$/.test(it.dw || '')) o.push('width:' + it.dw + ' !important', 'flex:0 0 auto !important');
+          else if (/^[\d.]+px$/.test(it.dw || '')) { const wv = fluidOf(it.k, (x) => (/^[\d.]+px$/.test(x.dw || '') ? n(x.dw) : B(x).w)); if (wv) o.push('width:' + wv[v] + ' !important'); }
+          else if (n(it.cs.flexGrow) > 0 && !shares) o.push('flex:' + n(it.cs.flexGrow) + ' 1 0% !important', 'width:auto !important', 'min-width:0');
+          if (it.cs.flexShrink === '0') o.push('flex-shrink:0 !important');
+          else if (/min-w-0/.test(it.cls) || n(it.cs.minWidth) === 0 && it.cs.minWidth === '0px') o.push('min-width:0');
+        }
         R.push('#' + k.col.id + '{' + o.join(';') + '}');
       });
     }
@@ -950,7 +1113,7 @@ function section(r, name) {
     const rr = rec(v, r.k); if (!rr) continue;
     if (!visible(rr)) { (v === 'd' ? CSS : CSSM).push(hideRule(v, `#${s.id}`)); continue; }
     const b = B(rr);
-    (v === 'd' ? CSS : CSSM).push(`#${s.id}{${[...visualCss(rr.cs, { noBackground: true }), 'box-sizing:border-box'].join(';')}}#${col.id}{padding:${fluidPad(r.k)[v]} !important;box-sizing:border-box;min-height:${fluidMin(r.k)[v]}}`);
+    (v === 'd' ? CSS : CSSM).push(`#${s.id}{${[...visualCss(rr.cs, { noBackground: true }), 'box-sizing:border-box'].join(';')}}#${col.id}{padding:${fluidPad(r.k)[v]} !important;box-sizing:border-box;min-height:${rr.vh ? `max(${fluidMin(r.k)[v]}, ${rr.vh}svh)` : fluidMin(r.k)[v]}}${rr.vh || fluidMin(r.k)[v] !== '0px' ? `${v === 'd' ? `@media (min-width:${BP + 1}px){` : ''}#${col.id}{display:flex !important;flex-direction:column !important}#${col.id}>.inner{flex:1 1 auto !important}${v === 'd' ? '}' : ''}` : ''}`);
     // site block narrower than the screen (e.g. a 760 px centred <main>): centred column, same max width
     const Vw = v === 'd' ? VD.width : VM.width;
     if (b.w < Vw - 2) {
@@ -978,6 +1141,10 @@ function section(r, name) {
 }
 // element visible on mobile only: the mobile capture is read as if it were the desktop one
 let SWAP = null;
+// site key order (b.0.3.10 after b.0.3.9)
+function keyCmp(a, b) { const x = a.split('.'), y = b.split('.'); for (let i = 0; i < Math.min(x.length, y.length); i++) { if (x[i] === y[i]) continue; const p = Number(x[i]), q = Number(y[i]); return !isNaN(p) && !isNaN(q) ? p - q : (x[i] < y[i] ? -1 : 1); } return x.length - y.length; }
+// something of this element (itself or a descendant) is shown in view v
+function shownOn(v, k) { const r = rec(v, k); if (!r) return false; if (visible(r)) return true; return r.kids.some((c) => c.el && shownOn(v, c.el)); }
 function swapView(v) {
   if (v === 'm' && !SWAP) { SWAP = VD.tree; VD.tree = new Proxy(SWAP, { get: (t, k) => (VM.tree[k] && !visible(t[k]) ? VM.tree[k] : t[k]) }); }
   if (v === 'd' && SWAP) { VD.tree = SWAP; SWAP = null; }
@@ -1053,6 +1220,7 @@ g.pageStyles = [
   '/* GHL scaling neutralised */',
   `body{background:${VD.background};${(() => { const q = pad(VD.tree.b.cs); return `padding:${q.t}px ${q.r}px ${q.b}px ${q.l}px`; })()}}`,
   '.c-section .inner,.c-row .inner{box-sizing:border-box}',
+  '/* Values that change at the breakpoints of the site */', ...stepCss(),
   '/* Placement and visuals (desktop) */', ...P.css, ...CSS,
   `/* Mobile */`, `@media (max-width:${BP}px){`, '.c-section .c-row{padding-left:0 !important;padding-right:0 !important}', `body{${(() => { const q = pad(VM.tree.b.cs); return `padding:${q.t}px ${q.r}px ${q.b}px ${q.l}px`; })()}}`, ...CSSM, '}',
   // design drawn at a fixed width (config "designWidth"): between phone and that width, the whole page is

@@ -1,0 +1,90 @@
+{
+ "name": "Verdant — Website",
+ "lastModified": "2026-11-10T09:12:44Z",
+ "version": "2154876301",
+ "role": "owner",
+ "editorType": "figma",
+ "schemaVersion": 0,
+ "document": {
+  "id": "0:0",
+  "name": "Document",
+  "type": "DOCUMENT",
+  "scrollBehavior": "SCROLLS",
+  "children": [
+   {
+    "id": "0:1",
+    "name": "Website",
+    "type": "CANVAS",
+    "scrollBehavior": "SCROLLS",
+    "backgroundColor": {
+     "r": 0.9607843137254902,
+     "g": 0.9607843137254902,
+     "b": 0.9607843137254902,
+     "a": 1
+    },
+    "prototypeStartNodeID": null,
+    "flowStartingPoints": [],
+    "prototypeDevice": {
+     "type": "NONE",
+     "rotation": "NONE"
+    },
+    "children": [
+     {
+      "id": "1:2",
+      "name": "Landing — Desktop",
+      "type": "FRAME",
+      "scrollBehavior": "SCROLLS",
+      "absoluteBoundingBox": {
+       "x": 0,
+       "y": 0,
+       "width": 1440,
+       "height": 2578
+      }
+     },
+     {
+      "id": "9:1",
+      "name": "Moodboard",
+      "type": "SECTION",
+      "scrollBehavior": "SCROLLS",
+      "absoluteBoundingBox": {
+       "x": 1600,
+       "y": 0,
+       "width": 2400,
+       "height": 1600
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "components": {
+  "3:10": {
+   "key": "9f1c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c",
+   "name": "Variant=Primary, Size=Large",
+   "description": "",
+   "componentSetId": "3:9",
+   "documentationLinks": []
+  },
+  "3:14": {
+   "key": "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+   "name": "Variant=Outline, Size=Large",
+   "description": "",
+   "componentSetId": "3:9",
+   "documentationLinks": []
+  },
+  "3:20": {
+   "key": "1b2c3d4e5f6071829304a5b6c7d8e9f001a2b3c4",
+   "name": "Btn/Small",
+   "description": "Compact header button",
+   "documentationLinks": []
+  }
+ },
+ "componentSets": {
+  "3:9": {
+   "key": "2c3d4e5f60718293a4b5c6d7e8f9001a2b3c4d5e",
+   "name": "Button",
+   "description": ""
+  }
+ },
+ "styles": {}
+}

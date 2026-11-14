@@ -1,0 +1,13 @@
+{
+  "source": "figma",
+  "figma": { "file": "FIXTUREkey000000000000", "node": "1:2" },
+  "mode": "native",
+  "type": "funnel",
+  "site": "Verdant",
+  "page": "Home",
+  "buttons": {
+    "Book a free visit": { "type": "scroll-to-element", "target": "Services" },
+    "Call us": { "type": "click-to-call", "tel": "+3225550123" },
+    "Our story": { "type": "url", "url": "https://example.com/story" }
+  }
+}

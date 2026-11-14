@@ -1,0 +1,46 @@
+---
+name: design-to-ghl
+description: Turns an existing website (URL, deployed repo or local HTML file) or a Figma frame into a GoHighLevel (GHL, also white-label) funnel or website page made of native GHL blocks, checked against the source at desktop and mobile widths, and edits live pages without overwriting manual GHL edits. Use when the user says "put this site in GHL", "rebuild this page in GoHighLevel", "convert this Figma frame to a GHL funnel", "/design-to-ghl", or asks to change a page that was made this way.
+---
+
+# design-to-ghl
+
+Tool repo: the folder containing `design-to-ghl.mjs` (clone of https://github.com/joe-jns/design-to-ghl). **Read its
+README.md first** (config keys, steps, limits). Everything goes through `node design-to-ghl.mjs <config.json> <step>`.
+
+## Rules
+
+- **Native blocks first.** Custom CSS only as a supplement; Custom Code only when truly impossible (say so).
+- **Never invent content.** Texts, colours, fonts and images come from the source. Missing things (a button without
+  action, no mobile design) are reported to the user, not guessed.
+- **Nothing public without consent.** Work on the preview (`/preview/<pageId>`); never publish, never delete a funnel,
+  page or Media file unless the user asks.
+- **Manual edits are never overwritten.** A small change on a live page → `retouch read`, edit only what is asked in
+  `ghl-edit.json` (helpers in `lib/retouch.mjs`), `retouch edit-diff`, `retouch send`. A full regeneration blocked by
+  the guard → show `retouch diff` to the user and ask; `push --overwrite` only on their explicit request.
+- **Secrets stay out of files.** The GHL session comes from the logged-in browser; `FIGMA_TOKEN` from the environment
+  or `.env`. Never ask the user to paste a token in the chat.
+
+## Flow
+
+1. **Config** — `node design-to-ghl.mjs <name>.json init`, or write it from `examples/demo.json`: `source` (`url` or
+   `figma`), `url` / `figma`, `type` (`funnel` if the user says "funnel", else ask), `appUrl` (white-label domain),
+   `locationId`, `site`, `page`, `previewDomain`.
+2. **Run** — standalone: `node design-to-ghl.mjs <cfg> go` (a browser opens; the user logs into GHL once).
+   From Claude Code with the Playwright MCP: start `node design-to-ghl.mjs <cfg> serve` in the background, then run each
+   step and execute the script it prints with `browser_run_code_unsafe(filename = …)`:
+   `[figma →] capture → convert → [illustrations →] upload → upload --merge → convert → push → ids → compare → report`.
+3. **Judge** — read `work/<cfg>/summary.md` and `report.md`, and **look at** the desktop and mobile screenshots
+   (`work/<cfg>/ghl-desktop.png`, `ghl-mobile.png`, `diff-*.png`): a short line or a clipped text does not always show in
+   the numbers. Then `widths` (360, 375, 412, 430, 1280, 1920): centred, no horizontal overflow, heights close to the source.
+4. **Fix the rules, not the page** — a systematic difference is fixed in `native.mjs` (or `figma-import.mjs`), then the
+   chain is run again; hand edits of `body.json` are lost at the next run.
+5. **Report** — preview link, desktop/mobile fidelity, native blocks vs Custom Code, what is missing (buttons without
+   action, forms), full paths of the screenshots.
+
+## Pitfalls
+
+- After a push, the preview can serve an old build for a few seconds: `compare` reloads until styles are applied.
+- The GHL editor is needed once per push to compile CSS; if it does not load (GHL rate limits, `429`), wait a few
+  minutes and run `push` again.
+- When measuring on a phone width, hide the browser scrollbar (390 px, not 375 px usable) or heights look wrong.

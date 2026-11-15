@@ -12,7 +12,7 @@
 //        node upload.mjs <config.json> --merge  → copies the URLs of images.json into the config ("images")
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadConfig, requireKeys, mediaFolderName, sourceUrl, localPathOf, SERVER, isCodeMode } from './lib/config.mjs';
+import { loadConfig, requireKeys, mediaFolderName, sourceUrl, localPathOf, SERVER, isCodeMode, imageKey } from './lib/config.mjs';
 import { sessionCode } from './lib/guard.mjs';
 
 const { cfg, cfgPath, W } = loadConfig(process.argv[2]);
@@ -66,6 +66,20 @@ if (!isCodeMode(cfg) && fs.existsSync(path.join(W, 'native', 'page.json'))) {
     const trees = [view.tree || view.arbre, ...Object.values(view.dialogs || view.fenetres || {})];
     for (const tree of trees) for (const r of Object.values(tree || {})) {
       const src = r.attrs?.src;
+      // image embedded in the HTML (data: URI): decoded to a file and sent to Media like any other
+      if (src && r.tag === 'img' && /^data:image\/([a-z0-9+.-]+);base64,/.test(src)) {
+        const key = imageKey(src);
+        if (!local[key] && !(cfg.images || {})[key]) {
+          const mime = src.slice(11, src.indexOf(';'));
+          const ext = ({ jpeg: 'jpg', 'svg+xml': 'svg' })[mime] || mime;
+          const imgDir = path.join(W, 'assets', 'img'); fs.mkdirSync(imgDir, { recursive: true });
+          const slug = String(r.attrs?.alt || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+          const dest = path.join(imgDir, (slug || key.slice(9)) + '.' + ext); // named after its alt text in Media
+          if (!fs.existsSync(dest)) fs.writeFileSync(dest, Buffer.from(src.slice(src.indexOf(',') + 1), 'base64'));
+          local[key] = dest;
+        }
+        continue;
+      }
       if (src && r.tag === 'img' && !local[src] && !(cfg.images || {})[src] && !/^data:/.test(src)) {
         let abs; try { abs = new URL(src, base).href; } catch { abs = null; }
         const lp = abs && localPath(abs);

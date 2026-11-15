@@ -143,7 +143,7 @@ function summary(cfg, px, blockDiffs) {
   const plain = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   L.push(`# ${cfg.site || 'Site'} — ${cfg.page || 'page'}`, '');
   L.push(`- Source: ${cfg.source === 'figma' ? `Figma ${cfg.figma?.file} / ${cfg.figma?.node}` : cfg.url} (${isCodeMode(cfg) ? 'code' : 'native'} mode, ${pageType(cfg)})`);
-  if (cfg.pageId && cfg.previewDomain) L.push(`- Preview: ${previewUrl(cfg, 'report')}`);
+  if (cfg.pageId) L.push(`- Preview: ${previewUrl(cfg, 'report')}`);
   if (cfg.pageId && cfg.locationId) L.push(`- Edit in GHL: ${appUrl(cfg)}/location/${cfg.locationId}/page-builder/${cfg.pageId}?source=${pageType(cfg)}`);
   // heights
   const h = { desktop: [null, null], mobile: [null, null] };
@@ -177,7 +177,6 @@ function summary(cfg, px, blockDiffs) {
   const cfgNow = readCfg();
   const reportMd = fs.existsSync(rel('report.md')) ? fs.readFileSync(rel('report.md'), 'utf8') : '';
   const notes = reportMd.split('\n').filter((l) => l.startsWith('- ') && !/^- (GHL blocks|Blocks|Native popups|Custom Code|Custom CSS|Fonts|Site CSS|Inline scripts carried over):/i.test(l)).map((l) => l.slice(2));
-  if (!cfgNow.previewDomain) missing.push('"previewDomain" missing in the config: no preview comparison');
   if (!cfgNow.pageId) missing.push('page not pushed yet ("push")');
   L.push('', '## To check / missing', '');
   for (const m of [...missing, ...notes]) L.push('- ' + m);
@@ -279,8 +278,7 @@ function problem(result) {
 async function go() {
   const cfg = readCfg();
   for (const k of ['locationId', 'site', 'page']) if (!cfg[k]) fail(`config: "${k}" is required (node design-to-ghl.mjs ${cfgArg} init writes a config)`);
-  const canCompare = !!cfg.previewDomain;
-  if (!canCompare) console.log('note: no "previewDomain" in the config — the chain will stop after the push (compare/report need it)');
+  const canCompare = true; // without "previewDomain", GHL's own preview host is used
   const stepRun = async (label, file) => {
     console.log(`\n=== ${label}`);
     let r;
@@ -360,7 +358,7 @@ async function init(file) {
     if (cfg.url && /^https?:/.test(cfg.url)) { try { site = new URL(cfg.url).hostname.replace(/^www\./, ''); } catch {} }
     cfg.site = await ask(`${cfg.type === 'funnel' ? 'Funnel' : 'Website'} name in GHL (also the Media folder name)`, site, required);
     cfg.page = await ask('Page name', 'Home', required);
-    cfg.previewDomain = await ask('Domain connected to this funnel/website in GHL, for the preview comparison (optional, e.g. go.example.com)', '');
+    cfg.previewDomain = await ask('Domain for the preview (optional: empty = GHL\'s own preview host, works without a domain)', '');
     if (!cfg.previewDomain) delete cfg.previewDomain;
     Object.assign(cfg, { funnelId: '', pageId: '', images: {}, buttons: {} });
     fs.mkdirSync(path.dirname(file), { recursive: true });

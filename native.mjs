@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as G from './lib/ghl.mjs';
 import { workdir } from './lib/workdir.mjs';
+import { imageKey } from './lib/config.mjs';
 
 const cfgPath = process.argv[2];
 const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
@@ -247,6 +248,7 @@ const kebab = (p) => p.replace(/^webkit/, '-webkit').replace(/[A-Z]/g, (m) => '-
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function absUrl(u) { try { return new URL(u, cap.url).href; } catch { return u; } }
 const localSource = /^(file:|https?:\/\/(127\.0\.0\.1|localhost)[:/])/.test(cap.url || '');
+const deadLink = (u) => (cfg.linksWithoutAction || []).some((x) => String(u || '').toLowerCase().includes(String(x).toLowerCase()));
 const linkUrl = (u) => (/^(#|mailto:|tel:)/.test(u) || (localSource && !/^https?:/.test(u)) ? u : absUrl(u));
 // sel = CSS selector of this level (for mobile fixes of inline tags)
 function htmlOf(r, parentCs, v = 'd', sel = null) {
@@ -283,7 +285,8 @@ function htmlOf(r, parentCs, v = 'd', sel = null) {
     if (k.cs.borderTopLeftRadius) st.push(`border-radius:${k.cs.borderTopLeftRadius}`);
     const notItalic = /^(em|i)$/.test(k.tag) && !/italic|oblique/.test(k.cs.fontStyle || ''), notBold = /^(b|strong)$/.test(k.tag) && n(k.cs.fontWeight) < 600;
     const tag = k.tag === 'a' ? 'a' : notItalic || notBold ? 'span' : /^(b|strong|em|i|s|u|sup|sub|small|code|mark|del)$/.test(k.tag) ? k.tag : 'span';
-    const href = k.tag === 'a' && k.attrs.href ? ` href="${linkUrl(k.attrs.href)}"` : '';
+    const href = k.tag === 'a' && k.attrs.href && !deadLink(k.attrs.href) ? ` href="${linkUrl(k.attrs.href)}"` : '';
+    if (k.tag === 'a' && deadLink(k.attrs.href)) notes.push(`Link without target (placeholder in the source): "${textOf(k).replace(/\s+/g, ' ').trim()}" → ${k.attrs.href}`);
     rank[tag] = (rank[tag] || 0) + 1;
     const here = sel ? `${sel}>${tag}:nth-of-type(${rank[tag]})` : null;
     if (here && offD) CSS.push(hideRule('d', here));
@@ -409,6 +412,43 @@ function fluidTracks(rr) {
   if (Math.abs(w.reduce((a, b) => a + b, 0) + gap - (c.r - c.x)) > 2) return t;
   return w.map((x) => `minmax(0,${Math.round(x / w[0] * 1000) / 1000}fr)`).join(' ');
 }
+/** <details><summary>question</summary>answer</details> × n → the native GHL FAQ block (questions that open
+ *  on click, closed like on the site), its look taken from the site's own boxes */
+function faqEl(group) {
+  const e = P.make('faq', 'faq');
+  const kidsOf = (r) => r.kids.filter((x) => x.el).map((x) => rec('d', x.el)).filter(Boolean);
+  const plainText = (r) => esc(textOf(r).replace(/\s+/g, ' ').trim());
+  const sumOf = (d) => kidsOf(d).find((x) => x.tag === 'summary');
+  e.extra.faqList.value = group.map((d, i) => {
+    const s = sumOf(d), ans = kidsOf(d).filter((x) => x.tag !== 'summary');
+    return { id: i + 1, heading: '<h4>' + (s ? plainText(s) : '') + '</h4>', text: ans.map((a) => '<p>' + plainText(a) + '</p>').join(''), showImage: false, image: '', active: false, compression: true };
+  });
+  const d0 = group[0], s0 = sumOf(d0) || d0, a0 = kidsOf(d0).find((x) => x.tag !== 'summary') || d0;
+  const md = rec('m', d0.k), ms = md && rec('m', s0.k), ma = md && rec('m', a0.k);
+  const bg = d0.cs.backgroundColor || 'var(--transparent)', bc = d0.cs.borderTopColor || 'var(--transparent)';
+  Object.assign(e.styles, {
+    faqClosedTitleTextColor: { value: s0.cs.color }, faqOpenTitleTextColor: { value: s0.cs.color },
+    faqClosedTitleBackgroundColor: { value: bg }, faqOpenTitleBackgroundColor: { value: bg }, faqOpenBackgroundColor: { value: bg },
+    faqContentTextColor: { value: a0.cs.color }, faqDividerColor: { value: bc },
+    faqHeadingFontFamily: { value: fontVar(s0.cs) }, faqContentFontFamily: { value: fontVar(a0.cs) },
+    fontWeight: { value: String(s0.cs.fontWeight), desktop: String(s0.cs.fontWeight) }, fontWeightSub: { desktop: String(a0.cs.fontWeight) },
+  });
+  e.extra.featureHeadlineDesktopFontSize = G.px(n(s0.cs.fontSize)); e.extra.featureHeadlineMobileFontSize = G.px(ms ? n(ms.cs.fontSize) : n(s0.cs.fontSize));
+  e.extra.desktopFontSize = G.px(n(a0.cs.fontSize)); e.extra.mobileFontSize = G.px(ma ? n(ma.cs.fontSize) : n(a0.cs.fontSize));
+  // the browser's disclosure triangle at the start of each question: Font Awesome carets, on the left
+  const o = e.extra.faqCustomOptions.value;
+  o.openIcon = { color: s0.cs.color, fontFamily: 'Font Awesome 5 Free', name: 'caret-right', unicode: 'f0da' };
+  o.closeIcon = { color: s0.cs.color, fontFamily: 'Font Awesome 5 Free', name: 'caret-down', unicode: 'f0d7' };
+  o.iconPosition = 'left'; o.lineHeight = String(lhRatio(a0.cs)); o.firstItemOpen = false;
+  // each question in its own box, like the site's <details>: border, radius, padding, space between them
+  const p = pad(d0.cs), gap = Math.max(n(d0.cs.marginBottom), n(group[1]?.cs.marginTop || 0));
+  const box = 'border:' + borderPx(n(d0.cs.borderTopWidth)) + 'px ' + (d0.cs.borderTopStyle || 'solid') + ' ' + bc + ';border-radius:' + (d0.cs.borderTopLeftRadius || '0px') + ';background:' + bg + ';overflow:hidden';
+  CSS.push('#' + e.id + ' .hl-faq-child{' + box + ';margin:0 0 ' + r2(gap) + 'px}#' + e.id + ' .hl-faq-child:last-child{margin-bottom:0}'
+    + '#' + e.id + ' .hl-faq-child-heading{padding:' + p.t + 'px ' + p.r + 'px ' + p.b + 'px ' + p.l + 'px;background:' + bg + '}'
+    + '#' + e.id + ' .hl-faq-child-panel{padding:0 ' + p.r + 'px ' + p.b + 'px ' + p.l + 'px}'
+    + '#' + e.id + ' .hl-faq-child-panel p{margin:' + r2(n(a0.cs.marginTop)) + 'px 0 0}');
+  return e;
+}
 function listEl(r) {
   const c = r.cs, mr = rec('m', r.k);
   const lis = r.kids.filter((x) => x.el).map((x) => rec('d', x.el));
@@ -500,7 +540,7 @@ function action(r) {
   // data-commande opens the site's <dialog id="commande">; data-faq="<id>" opens <dialog id="<id>">
   if (r.attrs['data-commande'] !== undefined) return { action: 'openPopup', popupId: POPUP('commande') };
   if (r.attrs['data-faq']) return { action: 'openPopup', popupId: POPUP(r.attrs['data-faq']) };
-  if (r.attrs.href) { const u = r.attrs.href; if (u === '#') return { action: 'none' }; if (u.startsWith('#')) return { action: 'scroll-to-element', target: u.slice(1) }; if (u.startsWith('tel:')) return { action: 'click-to-call', tel: u.slice(4) }; if (u.startsWith('mailto:')) return { action: 'click-to-mail', mail: u.slice(7) }; return { action: 'url', url: absUrl(u) }; }
+  if (r.attrs.href) { const u = r.attrs.href; if (u === '#' || deadLink(u)) return { action: 'none' }; if (u.startsWith('#')) return { action: 'scroll-to-element', target: u.slice(1) }; if (u.startsWith('tel:')) return { action: 'click-to-call', tel: u.slice(4) }; if (u.startsWith('mailto:')) return { action: 'click-to-mail', mail: u.slice(7) }; return { action: 'url', url: absUrl(u) }; }
   return { action: 'none' };
 }
 // text on a single line on the site (content height < 1.5 line-height)
@@ -707,7 +747,15 @@ function fillColumn(col, r, opts = {}) {
     const mb = rec('m', box.k);
     const mOnly = mb && visible(mb) ? flowKids(mb, 'm').filter((c) => !dk.some((d) => d.k === c.k) && !shownOn('d', c.k)) : [];
     const all = [...dk.map((c) => ({ c })), ...mOnly.map((c) => ({ c, mobile: true }))].sort((a, b) => keyCmp(a.c.k, b.c.k));
-    for (const { c, mobile } of all) {
+    for (let i = 0; i < all.length; i++) {
+      const { c, mobile } = all[i];
+      // questions that fold (<details>/<summary>) one after the other: one native GHL FAQ block
+      if (!mobile && c.tag === 'details') {
+        const group = [c]; while (all[i + 1] && !all[i + 1].mobile && all[i + 1].c.tag === 'details') group.push(all[++i].c);
+        const e = faqEl(group); for (const d of group) MAP[d.k] = e.id;
+        push(e, c.k, 'faq', (v) => { const bs = group.map((d) => rec(v, d.k)).filter(visible).map(B); const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y)), rr = Math.max(...bs.map((b) => b.r)), bb = Math.max(...bs.map((b) => b.b)); return { x, y, w: rr - x, h: bb - y, r: rr, b: bb }; });
+        continue;
+      }
       if (!mobile) { element(c); continue; }
       const swapped = !SWAP; if (swapped) swapView('m');
       element(rec('d', c.k));
@@ -1056,7 +1104,7 @@ function placeRow(row, c, cols, single) {
 // ——— Images, "captured" image (HTML illustration declared role=img), Custom Code ———
 const illustrations = {};
 function imageEl(r) {
-  const url = (cfg.images || {})[r.attrs.src] || absUrl(r.attrs.src || '');
+  const url = (cfg.images || {})[imageKey(r.attrs.src)] || (/^data:/.test(r.attrs.src || '') ? (notes.push('Image embedded in the HTML not uploaded yet: run "upload", "upload --merge", then "convert" again.'), '') : absUrl(r.attrs.src || ''));
   const e = G.image(P, url, { alt: r.attrs.alt || '', height: B(r).h, fit: r.cs.objectFit || 'fill' });
   CSS.push('#' + e.id + '{' + visualCss(r.cs).join(';') + '}');
   // height by intent: a height set on the site (cover/contain with a ratio that is not the photo's) → that

@@ -127,6 +127,8 @@ The DOM is mapped to the GHL page format:
 | `img` | native image (uploaded to your Media library) |
 | inline `svg` | native SVG block |
 | `<dialog>` | native popup, opened by its buttons |
+| `<details>` / `<summary>` (questions that fold) | the native FAQ block: closed like on the site, opens on click, with the site's colours, borders and spacing |
+| an image embedded in the HTML (`data:` URI) | uploaded to Media like any other image |
 | element visible on only one device | GHL's own "hide on mobile" / "hide on desktop" setting |
 | an embedded form from another tool | the only Custom Code block (GHL's form block only shows forms of the sub-account) |
 
@@ -222,7 +224,7 @@ npx playwright install chromium   # or set DTG_CHANNEL=chrome / msedge to use a 
 
 The repo ships a small demo landing page (`examples/demo-site/`): a fictional coffee roaster with CC0 photos.
 
-1. In GHL, create (or pick) a sub-account and connect a domain to funnels, so that previews work.
+1. In GHL, create (or pick) a sub-account. No domain is needed: previews open on GHL's own preview host.
 2. Copy the example config and fill in three values:
 
 ```bash
@@ -274,9 +276,10 @@ One JSON file per page. Its working files go to `work/<config name>/`, which is 
 | `locationId` | sub-account id |
 | `site` | funnel / website name, also the Media folder name (set `mediaFolder` to override) |
 | `page` | page name |
-| `previewDomain` | domain connected to this funnel/website in GHL, used for the `/preview/<pageId>` comparison |
+| `previewDomain` | optional: a domain connected to this funnel/website, for the `/preview/<pageId>` comparison. Without it, GHL's own preview host is used (`sites.leadconnectorhq.com`), which works with no domain at all |
 | `funnelId`, `pageId` | filled in automatically after the first push |
 | `images` | source file → GHL Media URL, filled in by `upload --merge` |
+| `linksWithoutAction` | parts of URLs that are placeholders in the source (e.g. `["TON-LIEN", "example.com"]`): those buttons get no action and those text links become plain text, all listed in the summary |
 | `buttons` | (Figma sources) button label → action: `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail` |
 | `designWidth` | for designs drawn at a fixed width (e.g. 1440): scaled between phone and that width, centred above it |
 | `desktopWidth`, `dialogTriggers`, `scope`, `fontRenames`, `nativeBlocks`, `headings` | advanced, see the source of each step |
@@ -359,7 +362,7 @@ opacity, lists and links inside text.
 | `HTTP 403 / 404` | check `locationId` (the id after `/v2/location/`), `funnelId`, `pageId` |
 | `editor did not load` | GHL is rate-limiting or slow: wait a few minutes and run `push` again |
 | `page edited in GHL since the last push` | the guard did its job: `retouch diff` shows what changed |
-| preview answers HTTP 404 | `previewDomain` must be a domain connected to funnels/websites in that sub-account |
+| preview answers HTTP 404 | remove `previewDomain` (GHL's own preview host is then used), or set a domain connected to that funnel/website |
 
 ## License
 

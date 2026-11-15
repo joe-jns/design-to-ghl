@@ -91,6 +91,7 @@ Where the settings live on an element:
 | SVG | `svg` | `svgProperties: { url, width, height, svgCode }`, `svgImageActions` | `textAlign`, margins |
 | Video | `video` | `videoProperties`, `playBackControls` | radius, border |
 | Divider | `divider` | `dividerProperties: { width, height, borderStyle, align, color }` | padding |
+| FAQ | `faq` | `faqList: [{ id, heading: "<h4>…</h4>", text: "<p>…</p>", active, showImage, image }]`, `faqType` (`separated`), `faqCustomOptions` (`openIcon` / `closeIcon` Font Awesome, `iconPosition`, `expandAll`, `firstItemOpen`), `featureHeadlineDesktopFontSize` / `…MobileFontSize` (questions), `desktopFontSize` / `mobileFontSize` (answers) | `faqClosedTitleTextColor`, `faqOpenTitleTextColor`, `faq…BackgroundColor`, `faqContentTextColor`, `faqDividerColor`, `faqHeadingFontFamily`, `faqContentFontFamily`, `fontWeight` |
 | Code | `custom-code` | `customCode` (HTML) — the last resort, see the skill's rules | — |
 | Form | `form` | `formId` (a form of this sub-account only) | — |
 | Navigation menu | `nav-menu-v2` | `menuItems`, `menuLayout`, logo options | many item / hover colours |
@@ -134,6 +135,7 @@ normal. GHL can't open a popup from inside another one: `native.mjs` adds a tiny
   - `#button-…_btn` the button itself; `#button-… .main-heading-button` its label
   - `#bulletList-… :is(ul,ol) > li` the items; `#image-… img`; `#svg-… svg`
   - `#col-… > .inner`, `#row-… > .inner` the flex box inside a column / row; `#section-… > .inner`
+  - FAQ: `#faq-… .hl-faq-child` one question box, `.hl-faq-child-heading` the question, `.hl-faq-child-panel` the answer
 - Phone rules go in `@media (max-width:767px){…}` (GHL's own breakpoint). design-to-ghl writes the desktop rules
   first, then one phone block.
 - Fonts: the page has two font variables, `--headlinefont` and `--contentfont` (set in `settings.typography`);

@@ -285,8 +285,9 @@ function htmlOf(r, parentCs, v = 'd', sel = null) {
     if (k.cs.borderTopLeftRadius) st.push(`border-radius:${k.cs.borderTopLeftRadius}`);
     const notItalic = /^(em|i)$/.test(k.tag) && !/italic|oblique/.test(k.cs.fontStyle || ''), notBold = /^(b|strong)$/.test(k.tag) && n(k.cs.fontWeight) < 600;
     const tag = k.tag === 'a' ? 'a' : notItalic || notBold ? 'span' : /^(b|strong|em|i|s|u|sup|sub|small|code|mark|del)$/.test(k.tag) ? k.tag : 'span';
-    const href = k.tag === 'a' && k.attrs.href && !deadLink(k.attrs.href) ? ` href="${linkUrl(k.attrs.href)}"` : '';
-    if (k.tag === 'a' && deadLink(k.attrs.href)) notes.push(`Link without target (placeholder in the source): "${textOf(k).replace(/\s+/g, ' ').trim()}" → ${k.attrs.href}`);
+    const hrefFixed = k.tag === 'a' ? linkFix(k.attrs.href) : '';
+    const href = k.tag === 'a' && hrefFixed && !deadLink(hrefFixed) ? ` href="${linkUrl(hrefFixed)}"${/^https?:/.test(hrefFixed) && hrefFixed !== k.attrs.href ? ' target="_blank"' : ''}` : '';
+    if (k.tag === 'a' && deadLink(hrefFixed)) notes.push(`Link without target (placeholder in the source): "${textOf(k).replace(/\s+/g, ' ').trim()}" → ${k.attrs.href}`);
     rank[tag] = (rank[tag] || 0) + 1;
     const here = sel ? `${sel}>${tag}:nth-of-type(${rank[tag]})` : null;
     if (here && offD) CSS.push(hideRule('d', here));
@@ -536,11 +537,24 @@ function svgEl(s, box) {
 }
 
 const POPUP = (id) => 'hl_main_popup-' + id.replace(/[^A-Za-z0-9]/g, '').slice(0, 20).padEnd(10, 'x');
+const linkFix = (u) => { for (const [from, to] of Object.entries(cfg.links || {})) if (String(u || '').includes(from)) return to; return u; };
+function buttonOverride(r) {
+  const label = textOf(r).replace(/\s+/g, ' ').trim();
+  const o = (cfg.buttons || {})[label]; if (!o) return null;
+  const t = o.type || (o.url ? 'url' : 'none');
+  if (t === 'next-step') return { action: 'go-to-next-funnel-step' };
+  if (t === 'url') return { action: 'url', url: o.url, newTab: !!o.newTab };
+  if (t === 'scroll-to-element') return { action: 'scroll-to-element', target: o.target };
+  if (t === 'click-to-call') return { action: 'click-to-call', tel: o.tel };
+  if (t === 'click-to-mail') return { action: 'click-to-mail', mail: o.mail };
+  return { action: 'none' };
+}
 function action(r) {
+  const ov = buttonOverride(r); if (ov) return ov;
   // data-commande opens the site's <dialog id="commande">; data-faq="<id>" opens <dialog id="<id>">
   if (r.attrs['data-commande'] !== undefined) return { action: 'openPopup', popupId: POPUP('commande') };
   if (r.attrs['data-faq']) return { action: 'openPopup', popupId: POPUP(r.attrs['data-faq']) };
-  if (r.attrs.href) { const u = r.attrs.href; if (u === '#' || deadLink(u)) return { action: 'none' }; if (u.startsWith('#')) return { action: 'scroll-to-element', target: u.slice(1) }; if (u.startsWith('tel:')) return { action: 'click-to-call', tel: u.slice(4) }; if (u.startsWith('mailto:')) return { action: 'click-to-mail', mail: u.slice(7) }; return { action: 'url', url: absUrl(u) }; }
+  if (r.attrs.href) { const u = linkFix(r.attrs.href); if (u === '#' || deadLink(u)) return { action: 'none' }; if (u.startsWith('#')) return { action: 'scroll-to-element', target: u.slice(1) }; if (u.startsWith('tel:')) return { action: 'click-to-call', tel: u.slice(4) }; if (u.startsWith('mailto:')) return { action: 'click-to-mail', mail: u.slice(7) }; return { action: 'url', url: absUrl(u) }; }
   return { action: 'none' };
 }
 // text on a single line on the site (content height < 1.5 line-height)
@@ -556,6 +570,7 @@ function buttonEl(r) {
   e.extra.mobileFontSize = G.px(mr ? n(mr.cs.fontSize) : n(c.fontSize));
   const a = action(r);
   e.extra.action = { value: a.action };
+  if (a.action === 'go-to-next-funnel-step') e.extra.saleAction = { value: 'go-to-next-funnel-step' };
   e.extra.popupId = { value: a.popupId || '' };
   if (a.action === 'url') e.extra.visitWebsite = { value: { url: a.url, newTab: r.attrs.target === '_blank' } };
   if (a.action === 'scroll-to-element') e.extra.scrollToElement = { value: a.target };
@@ -600,7 +615,7 @@ function overlayButton(r, colId) {
   const e = P.make('button', 'overlay');
   e.extra.text = { value: textOf(r).replace(/\s+/g, ' ').trim().slice(0, 120) };
   const a = action(r);
-  e.extra.action = { value: a.action }; e.extra.popupId = { value: a.popupId || '' };
+  e.extra.action = { value: a.action }; if (a.action === 'go-to-next-funnel-step') e.extra.saleAction = { value: 'go-to-next-funnel-step' }; e.extra.popupId = { value: a.popupId || '' };
   if (a.action === 'url') e.extra.visitWebsite = { value: { url: a.url, newTab: false } };
   if (a.action === 'scroll-to-element') e.extra.scrollToElement = { value: a.target };
   if (a.action === 'click-to-call') e.extra.phoneNumber = { value: a.tel };

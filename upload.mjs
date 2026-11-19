@@ -73,7 +73,9 @@ if (!isCodeMode(cfg) && fs.existsSync(path.join(W, 'native', 'page.json'))) {
           const mime = src.slice(11, src.indexOf(';'));
           const ext = ({ jpeg: 'jpg', 'svg+xml': 'svg' })[mime] || mime;
           const imgDir = path.join(W, 'assets', 'img'); fs.mkdirSync(imgDir, { recursive: true });
-          const slug = String(r.attrs?.alt || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+          // name: its alt text, else the text next to it (a label beside an icon), else its hash
+          const near = !r.attrs?.alt && r.p && tree[r.p] ? tree[r.p].kids.filter((x) => x.text !== undefined).map((x) => x.text).join(' ') : '';
+          const slug = String(r.attrs?.alt || near || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
           const dest = path.join(imgDir, (slug || key.slice(9)) + '.' + ext); // named after its alt text in Media
           if (!fs.existsSync(dest)) fs.writeFileSync(dest, Buffer.from(src.slice(src.indexOf(',') + 1), 'base64'));
           local[key] = dest;

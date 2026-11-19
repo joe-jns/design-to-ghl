@@ -1123,7 +1123,16 @@ function placeRow(row, c, cols, single) {
         const o = ['flex:' + (shares ? '0 0 auto' : '0 1 auto') + ' !important', 'max-width:100% !important', 'margin:0 !important'];
         if (shares) o.push('min-width:0'); // grid track; a content-sized cell never shrinks below its longest word (like the site)
         if (shares) o.push('width:calc((100% - ' + (nI - 1) + ' * ' + colGap + ' - 0.5px) * ' + Math.round(bx[i].w / sum * 10000) / 10000 + ') !important');
-        else if (stacked) o.push(Math.abs(bx[i].w - Wc) < 2 ? 'width:100% !important' : 'width:' + r2(bx[i].w + 1) + 'px !important');
+        else if (stacked) {
+          o.push(Math.abs(bx[i].w - Wc) < 2 ? 'width:100% !important' : 'width:' + r2(bx[i].w + 1) + 'px !important');
+          // a narrower cell in a stacked row is placed by intent: centred (margin:auto on the site, or equal
+          // space on both sides), flush right, or flush left
+          if (Math.abs(bx[i].w - Wc) >= 2) {
+            const gl = bx[i].x - ct.x, gr = ct.r - bx[i].r, au = it.mAuto || '';
+            if ((au.includes('l') && au.includes('r')) || Math.abs(gl - gr) < 2) o.push('margin-left:auto !important', 'margin-right:auto !important');
+            else if (au.includes('l') || Math.abs(gr) < 1.5) o.push('margin-left:auto !important');
+          }
+        }
         else if (nI === 1 && Math.abs(bx[i].w - Wc) < 2) o.push('width:100% !important'); // alone on a full line (wrapped grid cell)
         else {
           o.push('width:' + r2(bx[i].w + 1) + 'px !important'); // its content width; flex-shrink narrows it

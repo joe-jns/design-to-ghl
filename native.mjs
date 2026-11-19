@@ -778,6 +778,7 @@ function fillColumn(col, r, opts = {}) {
     }
   };
   const element = (c) => {
+    if (/^(input|select|textarea)$/.test(c.tag) && !inForm(c)) { const e = controlEl(c); MAP[c.k] = e.id; push(e, c.k, 'code'); return; }
     if (c.tag === 'svg') { const e = svgEl(c); MAP[c.k] = e.id; push(e, c.k, 'svg'); return; }
     if (c.attrs.role === 'img' && c.kids.some((x) => x.el)) { const e = capturedImage(c); if (e) { MAP[c.k] = e.id; push(e, c.k, 'image'); } return; }
     if (c.tag === 'img') { const e = imageEl(c); MAP[c.k] = e.id; push(e, c.k, 'image'); return; }
@@ -1144,6 +1145,44 @@ function capturedImage(r) {
   const e = G.image(P, url || 'https://stcdn.leadconnectorhq.com/funnel/img/video.png', { alt: r.attrs['aria-label'] || '', height: b.h, width: b.w, fit: 'fill' });
   CSS.push(`#${e.id} img{${['borderTopLeftRadius'].map(() => r.cs.borderTopLeftRadius ? `border-radius:${r.cs.borderTopLeftRadius} ${r.cs.borderTopRightRadius} ${r.cs.borderBottomRightRadius} ${r.cs.borderBottomLeftRadius}` : '').join('')};${r.cs.boxShadow ? 'box-shadow:' + r.cs.boxShadow : ''}}`);
   if (mr && visible(mr)) mob(`#${e.id}{width:${r2(B(mr).w)}px}#${e.id} img{height:${r2(B(mr).h)}px !important}`);
+  return e;
+}
+const inForm = (r) => { for (let x = r; x; x = x.p && rec('d', x.p)) if (x.tag === 'form') return true; return false; };
+/** The site's CSS as a list of { media, sel, body } (top-level and inside @media) */
+function siteRules() {
+  const out = [];
+  const parse = (txt, media) => {
+    let i = 0;
+    while (i < txt.length) {
+      const o = txt.indexOf('{', i); if (o < 0) break;
+      const head = txt.slice(i, o).replace(/\/\*[\s\S]*?\*\//g, '').trim();
+      let depth = 1, j = o + 1; while (j < txt.length && depth) { if (txt[j] === '{') depth++; else if (txt[j] === '}') depth--; j++; }
+      const inner = txt.slice(o + 1, j - 1);
+      if (/^@media/.test(head)) parse(inner, head); else if (!/^@/.test(head)) out.push({ media, sel: head, body: inner.trim() });
+      i = j;
+    }
+  };
+  for (const c of cap.css) parse(String(c.text || '').replace(/\/\*[\s\S]*?\*\//g, ''), null);
+  return out;
+}
+const RULES = siteRules();
+const wrapMedia = (r, css) => (r.media ? r.media + '{' + css + '}' : css);
+function controlEl(r) {
+  const e = P.make('custom-code', 'control');
+  const a = r.attrs || {};
+  const attrs = Object.entries(a).filter(([k]) => k !== 'style').map(([k, v]) => (v === '' ? k : k + '="' + String(v).replace(/"/g, '&quot;') + '"')).join(' ');
+  const cls = (r.cls || '').trim();
+  const html = r.tag === 'input' ? '<input ' + attrs + (cls ? ' class="' + cls + '"' : '') + '>' : '<' + r.tag + ' ' + attrs + (cls ? ' class="' + cls + '"' : '') + '>' + (r.html || '') + '</' + r.tag + '>';
+  // the site's rules for this control: its tag (input[type=range]…), its id, its classes — only the selectors that name it
+  const names = [r.tag, ...(a.id ? ['#' + a.id] : []), ...cls.split(/\s+/).filter(Boolean).map((c) => '.' + c)];
+  const own = RULES.filter((x) => x.sel.split(',').some((s) => names.some((nm) => new RegExp('(^|[\\s>+~])' + nm.replace(/[.#[\]]/g, '\\$&') + '(?![\\w-])').test(s.trim())))).filter((x) => !/(^|[\s>+~])(body|html|\*)/.test(x.sel));
+  const css = own.map((x) => wrapMedia(x, x.sel + '{' + x.body + '}')).join('\n');
+  const vars = [...new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))];
+  const rootDecl = RULES.filter((x) => /^:root$|^html$/.test(x.sel.trim()) && !x.media).map((x) => x.body).join(';');
+  const decl = vars.map((v) => { const m = new RegExp(v.replace(/[-]/g, '\\-') + '\\s*:\\s*([^;]+)').exec(rootDecl); return m ? v + ':' + m[1].trim() : ''; }).filter(Boolean).join(';');
+  e.extra.customCode = { value: '<style>' + (decl ? '#' + e.id + '{' + decl + '}' : '') + css + '</style>' + html };
+  CSS.push('#' + e.id + '{' + visualCss(r.cs).join(';') + '}');
+  notes.push('Custom Code (no native block can hold a form control): ' + r.tag + (a.type ? '[' + a.type + ']' : '') + (a.id ? ' #' + a.id : '') + '.');
   return e;
 }
 function codeEl(r) {

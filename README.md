@@ -280,7 +280,8 @@ One JSON file per page. Its working files go to `work/<config name>/`, which is 
 | `funnelId`, `pageId` | filled in automatically after the first push |
 | `images` | source file → GHL Media URL, filled in by `upload --merge` |
 | `linksWithoutAction` | parts of URLs that are placeholders in the source (e.g. `["TON-LIEN", "example.com"]`): those buttons get no action and those text links become plain text, all listed in the summary |
-| `buttons` | (Figma sources) button label → action: `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail` |
+| `buttons` | (any source) button label → action, wins over the source link: `{ "type": "next-step" }` (next funnel step), `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail`, `none`. Use it to keep the actions set by hand in GHL when the page is rebuilt |
+| `links` | part of a source URL → real URL (e.g. `{ "TON-LIEN-CONDITIONS": "https://…/conditions" }`): buttons and text links that point to it go to the real page |
 | `designWidth` | for designs drawn at a fixed width (e.g. 1440): scaled between phone and that width, centred above it |
 | `desktopWidth`, `dialogTriggers`, `scope`, `fontRenames`, `nativeBlocks`, `headings` | advanced, see the source of each step |
 

@@ -662,6 +662,12 @@ function placeVertically(items, cont, v, colId) {
     out.push({ ...it, mt, left, w, full: Math.abs(w - cont.w) < 1.5 && Math.abs(left) < 1 });
     prev = { ...b, rec: r };
   }
+  // the last block's bottom margin (a small note with margin-bottom:13px before the section's padding): kept when
+  // it explains the space left under it in its box, like the margins between blocks
+  if (prev && out.length && cont.b !== undefined) {
+    const left = cont.b - prev.b, mb = n(prev.rec.cs.marginBottom);
+    if (mb > 0.5 && Math.abs(left - mb) <= 3) out[out.length - 1].mb = r2(mb);
+  }
   return out;
 }
 function verticalRules(colId, items, cont, v, other, tab) {
@@ -676,6 +682,7 @@ function verticalRules(colId, items, cont, v, other, tab) {
     const D = v === 'd' ? it.mt : o2?.mt, M = v === 'm' ? it.mt : o2?.mt;
     const mt = fluid(D ?? M, M ?? D, VT ? (T[it.id] ? T[it.id].mt : null) : undefined)[v];
     const o = ['margin-top:' + mt + ' !important'];
+    if (it.mb || o2?.mb) o.push('margin-bottom:' + fluid(v === 'd' ? it.mb || 0 : o2?.mb || 0, v === 'm' ? it.mb || 0 : o2?.mb || 0)[v] + ' !important');
     if (!it.full) {
       // placement by intent, never a measured offset: centred → auto margins; flush right → auto left margin;
       // otherwise flush left. Width: the site's max-width, its content size, or a share of the column (%).

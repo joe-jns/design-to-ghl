@@ -1299,7 +1299,59 @@ for (const r of Object.values(VD.tree)) if (r.attrs?.id && MAP[r.k]) bySiteId[r.
 for (const sct of body.pageData.sections) for (const e of sct.elements) if (e.extra?.text?.value) e.extra.text.value = e.extra.text.value.replace(/href="#([^"]+)"/g, (all, id) => (bySiteId[id] ? `href="#${bySiteId[id]}"` : all));
 for (const sct of body.pageData.sections) for (const e of sct.elements) { const t = e.extra?.scrollToElement?.value; if (t && bySiteId[t]) e.extra.scrollToElement.value = bySiteId[t]; else if (t) notes.push(`Anchor "#${t}": no site element has this id (button without target).`); }
 const inlineScripts = cap.scripts.filter((s) => !s.src && s.type !== 'application/ld+json' && s.text.trim());
-if (inlineScripts.length) notes.push(`${inlineScripts.length} site script(s) not copied: their job (popups) is done by the native popups.`);
+// a site script that drives elements of the page (a bar that shows on scroll, a slider message): carried over
+// when every element it reaches exists in GHL — the site's ids / classes are rewritten to the GHL ids, the rules
+// of the classes it toggles (.show) are ported to the Custom CSS. Scripts that drive popups are not needed.
+const ported = [], dropped = [];
+const isCtl = (r) => r && /^(input|select|textarea)$/.test(r.tag);
+const TEXTMETA = /^(heading|paragraph|sub-heading)-/;
+const target = (g) => (TEXTMETA.test(g) ? "(document.querySelector('#" + g + " :is(h1,h2,h3,h4,h5,h6,p)')||document.getElementById('" + g + "'))" : "document.getElementById('" + g + "')");
+for (const s of inlineScripts) {
+  if (/showModal|<dialog|\.close\(\)/.test(s.text)) continue; // the native popups do this
+  let js = s.text, ok = true;
+  const cssOut = [];
+  const siteSelOf = {}; // site selector → GHL id
+  js = js.replace(/document\.getElementById\(\s*(['"])([^'"]+)\1\s*\)/g, (all, q, id) => {
+    const r = Object.values(VD.tree).find((x) => x.attrs?.id === id);
+    if (isCtl(r)) return all; // the control keeps its id inside its Custom Code
+    const g = r && MAP[r.k]; if (!g) { ok = false; return all; }
+    siteSelOf['#' + id] = g; if (r.cls) for (const c of r.cls.split(/\s+/).filter(Boolean)) siteSelOf['.' + c] = siteSelOf['.' + c] || g;
+    return target(g);
+  });
+  js = js.replace(/document\.querySelector\(\s*(['"])([.#][\w-]+)\1\s*\)/g, (all, q, sel) => {
+    const r = Object.values(VD.tree).find((x) => (sel[0] === '#' ? x.attrs?.id === sel.slice(1) : (' ' + x.cls + ' ').includes(' ' + sel.slice(1) + ' ')));
+    if (isCtl(r)) return all;
+    const g = r && MAP[r.k]; if (!g) { ok = false; return all; }
+    siteSelOf[sel] = g; return target(g);
+  });
+  if (!ok) { dropped.push(s.text.slice(0, 60)); continue; }
+  // classes the script toggles on those elements: their rules, rewritten to the GHL ids
+  const toggled = [...js.matchAll(/classList\.(?:toggle|add|remove)\(\s*(['"])([\w-]+)\1/g)].map((m) => m[2]);
+  for (const [site, g] of Object.entries(siteSelOf)) {
+    const switched = RULES.some((x) => x.sel.split(',').some((one) => toggled.some((c) => one.trim() === site + '.' + c)));
+    if (!switched) continue;
+    const esc2 = site.replace(/[.#]/g, '\\$&');
+    for (const x of RULES) for (const one of x.sel.split(',').map((t) => t.trim())) {
+      const m = new RegExp('^' + esc2 + '((?:\\.[\\w-]+)*)$').exec(one); if (!m) continue;
+      const states = m[1].split('.').filter(Boolean);
+      if (states.some((c) => !toggled.includes(c))) continue;
+      // the element's own rules (not its children's), plus its toggled states
+      cssOut.push(wrapMedia(x, '#' + g + states.map((c) => '.' + c).join('') + '{' + x.body.replace(/;?\s*$/, '').split(';').map((d) => d.trim()).filter(Boolean).map((d) => d.replace(/\s*!important\s*$/, '') + ' !important').join(';') + '}'));
+    }
+  }
+  ported.push({ js, css: cssOut });
+}
+if (ported.length) {
+  const last = P.sections[P.sections.length - 1];
+  const rowE = last.elements.find((x) => x.id === last.metaData.child[0]);
+  const colE = rowE && last.elements.find((x) => x.id === rowE.child[0]);
+  const e = P.make('custom-code', 'scripts');
+  e.extra.customCode = { value: ported.map((p) => '<script>' + p.js + '</script>').join('\n') };
+  if (colE) { colE.child.push(e.id); last.elements.push(e); }
+  g.pageStyles += '\n/* Rules of the states the site scripts switch on (ported) */\n' + ported.flatMap((p) => p.css).join('\n');
+  notes.push(ported.length + ' site script(s) carried over in one Custom Code block at the end of the page (they drive native blocks: ids rewritten).');
+}
+if (dropped.length) notes.push(dropped.length + ' site script(s) not copied (they reach elements that have no GHL block): ' + dropped.map((t) => '"' + t.replace(/\s+/g, ' ') + '…"').join(', '));
 
 fs.writeFileSync(path.join(W, 'body.json'), JSON.stringify(body));
 fs.writeFileSync(path.join(W, 'map.json'), JSON.stringify(MAP));

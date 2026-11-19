@@ -1231,6 +1231,25 @@ function dialogPopup(id) {
   popups.push({ id: pop.id, elements: [...new Set([pop, row, col, ...ALL])], activeElementId: pop.id });
 }
 
+// ——— Loose text in a flex / grid box (an image + its label "Agitation"): an anonymous box on the site, a real
+//     text record here (in every view), so it becomes a native text block instead of being dropped ———
+for (const V of [VD, VM, VT, ...VB]) {
+  if (!V) continue;
+  const T = V.tree;
+  const TEXT_PROPS = ['color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform', 'textAlign', 'whiteSpace', 'textDecorationLine'];
+  for (const r of Object.values(T)) {
+    if (!/flex|grid/.test(r.cs.display || '') || !r.kids.some((c) => c.el) || !r.kids.some((c) => c.text !== undefined && c.text.trim())) continue;
+    if (inlineOnly(r) && isText(r)) continue; // a text laid out in flex: already one text block
+    r.kids = r.kids.map((c, i) => {
+      if (c.text === undefined || !c.text.trim()) return c;
+      const k = r.k + '~t' + i;
+      const cs = { display: 'block' }; for (const p of TEXT_PROPS) if (r.cs[p] !== undefined) cs[p] = r.cs[p];
+      T[k] = { k, p: r.k, tag: 'span', cls: 'text', box: c.box, cs, attrs: {}, kids: [{ text: c.text.trim(), box: c.box }], txt: [], html: esc(c.text.trim()) };
+      return { el: k };
+    });
+  }
+}
+
 // ——— Page ———
 const blocks = [];
 for (const c of VD.tree.b.kids.filter((x) => x.el)) {

@@ -84,8 +84,8 @@ Webflow, Framer, Wix… The only requirement is a URL the browser can open:
 What follows from reading the rendered page:
 
 - Only what is **visible when the page is captured** is rebuilt. Content that appears through the site's own
-  scripts (other tabs, other carousel slides, an opened accordion) is not, because site scripts are never
-  copied into GHL.
+  scripts (other tabs, other carousel slides, an opened accordion) is not. Small inline scripts that only
+  drive elements of the page are carried over (see the table below); the others are not.
 - Popups become native GHL popups when they are `<dialog>` elements; custom JavaScript modals are not detected.
 - Elements still hidden by an entrance animation at capture time may be missing.
 - Pages behind a login can't be reached.
@@ -130,7 +130,10 @@ The DOM is mapped to the GHL page format:
 | `<details>` / `<summary>` (questions that fold) | the native FAQ block: closed like on the site, opens on click, with the site's colours, borders and spacing |
 | an image embedded in the HTML (`data:` URI) | uploaded to Media like any other image |
 | element visible on only one device | GHL's own "hide on mobile" / "hide on desktop" setting |
-| an embedded form from another tool | the only Custom Code block (GHL's form block only shows forms of the sub-account) |
+| an embedded form from another tool | a Custom Code block (GHL's form block only shows forms of the sub-account) |
+| a form control outside a form (a slider, a checkbox) | the smallest Custom Code block: the control alone, with its own CSS rules from the site |
+| an inline script that drives page elements (a bar that shows on scroll, a slider message) | carried over in one Custom Code block at the end of the page, its ids rewritten to the GHL blocks, the states it toggles (`.show`) ported to the Custom CSS. Scripts that open `<dialog>` popups are not needed: native popups do it |
+| `li::before` markers (check marks, crosses) | the same pseudo-element on the GHL list items |
 
 The values the GHL builder has no setting for (exact font size and line height, letter spacing, gaps, radii,
 shadows, phone-only layout) go into the page's **Custom CSS**, never into the tracking code. The rules target
@@ -349,7 +352,8 @@ opacity, lists and links inside text.
   at the screenshots too, not only at the numbers.
 - Forms are not converted, because GHL's form block only reads forms of the sub-account. An iframe of another
   form becomes the only Custom Code block: replace it with a GHL form.
-- Site scripts, animations and tracking pixels are never copied. The report lists them.
+- External scripts, animations and tracking pixels are never copied. Inline scripts are carried over only when
+  every element they reach has a GHL block. The report lists both.
 - Buttons get their action from the source link. Links to `#` are listed as "button without action".
 - GHL switches to its phone layout below 768 px. A site whose own breakpoint is elsewhere (900 px, for
   example) will differ between the two breakpoints.

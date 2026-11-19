@@ -1109,7 +1109,7 @@ function placeRow(row, c, cols, single) {
         // a declared width (px, changing at the site's breakpoints, or a % of the row), a cell that grows into the
         // free space (flex-1), a cell that never shrinks (shrink-0)
         if (!stacked && nI > 1) {
-          if (/%$/.test(it.dw || '')) o.push('width:' + it.dw + ' !important', 'flex:0 0 auto !important');
+          if (/%$/.test(it.dw || '') && !grid) o.push('width:' + it.dw + ' !important', 'flex:0 0 auto !important');
           else if (/^[\d.]+px$/.test(it.dw || '')) { const wv = fluidOf(it.k, (x) => (/^[\d.]+px$/.test(x.dw || '') ? n(x.dw) : B(x).w)); if (wv) o.push('width:' + wv[v] + ' !important'); }
           else if (n(it.cs.flexGrow) > 0 && !shares) o.push('flex:' + n(it.cs.flexGrow) + ' 1 0% !important', 'width:auto !important', 'min-width:0');
           if (it.cs.flexShrink === '0') o.push('flex-shrink:0 !important');

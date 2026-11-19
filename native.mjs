@@ -1221,7 +1221,9 @@ function controlEl(r) {
   const vars = [...new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))];
   const rootDecl = RULES.filter((x) => /^:root$|^html$/.test(x.sel.trim()) && !x.media).map((x) => x.body).join(';');
   const decl = vars.map((v) => { const m = new RegExp(v.replace(/[-]/g, '\\-') + '\\s*:\\s*([^;]+)').exec(rootDecl); return m ? v + ':' + m[1].trim() : ''; }).filter(Boolean).join(';');
-  e.extra.customCode = { value: '<style>' + (decl ? '#' + e.id + '{' + decl + '}' : '') + css + '</style>' + html };
+  // the site's margins around the control are the block's own spacing (placed like any block): none inside;
+  // alone in its block, an inline control would sit on a text line (taller than itself): a block
+  e.extra.customCode = { value: '<style>' + (decl ? '#' + e.id + '{' + decl + '}' : '') + css + '#' + e.id + ' :is(input,select,textarea){margin:0 !important' + (/^inline/.test(r.cs.display || 'inline') ? ';display:block' : '') + '}</style>' + html };
   CSS.push('#' + e.id + '{' + visualCss(r.cs).join(';') + '}');
   notes.push('Custom Code (no native block can hold a form control): ' + r.tag + (a.type ? '[' + a.type + ']' : '') + (a.id ? ' #' + a.id : '') + '.');
   return e;

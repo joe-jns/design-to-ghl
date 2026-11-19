@@ -490,7 +490,13 @@ function listEl(r) {
   if (mr) mob(`${U}{${lay(mr)}}`);
   const liCss = (li, v = 'd') => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `font-size:${fluidFont(li)[v]} !important`, `line-height:${lhRatio(x)}`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
   CSS.push(`${L}{${liCss(li0)}}${L}::before{display:none !important}`);
-  lis.forEach((li, i) => { if (li.before && li.before.content && li.before.content !== 'none') { const sel = `${L}:nth-child(${i + 1})::before`; CSS.push(pseudoCss(sel, li.before), `${sel}{display:${li.before.display && li.before.display !== 'inline' ? li.before.display : 'inline-block'} !important}`); } });
+  // an item whose borders differ from the first one's (the last line without its separator: li:last-child
+  // {border:0}): its own borders
+  const bord = (x) => ['Top', 'Right', 'Bottom', 'Left'].map((s) => (n(x.cs[`border${s}Width`]) ? `border-${s.toLowerCase()}:${borderPx(x.cs[`border${s}Width`])}px ${x.cs[`border${s}Style`] || 'solid'} ${x.cs[`border${s}Color`]}` : `border-${s.toLowerCase()}:0`));
+  lis.forEach((li, i) => { if (i && bord(li).join(';') !== bord(li0).join(';')) CSS.push(`${L}:nth-child(${i + 1}){${bord(li).map((d) => d + ' !important').join(';')}}`); });
+  lis.forEach((li, i) => { if (li.before && li.before.content && li.before.content !== 'none') { const sel = `${L}:nth-child(${i + 1})::before`; const ps = { ...li.before }; if (ps.position === 'absolute') { if (ps.left && ps.left !== 'auto') delete ps.right; if (ps.top && ps.top !== 'auto') delete ps.bottom; }
+    // GHL's own list marker style (margin-left:-24px…) is reset: the marker sits where the site puts it
+    CSS.push(pseudoCss(sel, ps), `${sel}{display:${ps.display && ps.display !== 'inline' ? ps.display : 'inline-block'} !important;margin:${['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].map((m) => ps[m] || '0').join(' ')} !important;padding:0 !important}`); } });
   // a menu (items side by side, each on one line on the site): each item stays on one line, in GHL's editor too
   if (/flex/.test(c.display || "") && !/column/.test(c.flexDirection || "") && lis.every((li) => singleLine(li))) CSS.push(`${L},${L} *{white-space:nowrap !important}`);
   // block list: gap measured between two lines (margins of the site's <li>)

@@ -760,7 +760,15 @@ function lineBox(r) {
   if (real && b.h > real + 2) return { ...b, h: real, b: b.y + real };
   if (r.cs.display !== 'inline' || !textOf(r).trim()) return b;
   const l = lh(r.cs), lineCount = Math.max(1, Math.round(b.h / l + 0.3));
-  if (lineCount > 1 || l <= b.h) return b;
+  if (lineCount > 1) {
+    // an inline text over several lines: its box runs from the first line's glyphs to the last line's; the line
+    // boxes add half the leading above and below (a 2-line <strong> at 28 px lines: 46 px box, 56 px of lines)
+    const glyph = n(r.cs.fontSize) * 1.15, lines = Math.max(1, Math.round((b.h - glyph) / l) + 1);
+    const half = (l - (b.h - (lines - 1) * l)) / 2;
+    if (lines > 1 && half > 0 && half < l / 2) { const y = b.y - half; return { ...b, y, h: lines * l, b: y + lines * l }; }
+    return b;
+  }
+  if (l <= b.h) return b;
   const y = b.y - (l - b.h) / 2;
   return { ...b, y, h: l, b: y + l };
 }

@@ -368,6 +368,9 @@ function textEl(r) {
     // content centred in its box (round pill, tag): like on the site
     const centred = (x) => /flex|grid/.test(x.display || '') ? ['display:flex', `align-items:${/center/.test(x.alignItems || '') ? 'center' : 'flex-start'}`, `justify-content:${/center/.test(x.justifyContent || '') || /center/.test(x.textAlign || '') ? 'center' : 'flex-start'}`] : [];
     CSS.push(`#${e.id}>.text-output{${[...vis, 'box-sizing:border-box', ...centred(c)].join(';')}}`);
+    // a table cell with its own box (white td): as tall as its row, like on the site
+    const up = r.p && rec('d', r.p);
+    if (up && /table-row/.test(up.cs.display || '')) CSS.push(`[id^="col-"]:has(> .inner > #${e.id}){align-self:stretch !important}[id^="col-"]:has(> .inner > #${e.id})>.inner{height:100%}#${e.id}{flex:1 1 auto !important;align-self:stretch !important;display:flex !important;flex-direction:column}#${e.id}>.text-output{flex:1 1 auto}`);
     pairCss(`#${e.id}>.text-output`, 'padding', fluidPad(r.k));
     // a height the site declares (h-14 pill, no vertical padding): same height
     const dhOf = (x) => (x && visible(x) && /^[\d.]+px$/.test(x.dh || '') ? n(x.dh) : 0);

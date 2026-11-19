@@ -480,6 +480,7 @@ function listEl(r) {
   if (mr) mob(`${U}{${lay(mr)}}`);
   const liCss = (li, v = 'd') => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `font-size:${fluidFont(li)[v]} !important`, `line-height:${lhRatio(x)}`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
   CSS.push(`${L}{${liCss(li0)}}${L}::before{display:none !important}`);
+  lis.forEach((li, i) => { if (li.before && li.before.content && li.before.content !== 'none') { const sel = `${L}:nth-child(${i + 1})::before`; CSS.push(pseudoCss(sel, li.before), `${sel}{display:${li.before.display && li.before.display !== 'inline' ? li.before.display : 'inline-block'} !important}`); } });
   // a menu (items side by side, each on one line on the site): each item stays on one line, in GHL's editor too
   if (/flex/.test(c.display || "") && !/column/.test(c.flexDirection || "") && lis.every((li) => singleLine(li))) CSS.push(`${L},${L} *{white-space:nowrap !important}`);
   // block list: gap measured between two lines (margins of the site's <li>)

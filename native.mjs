@@ -136,6 +136,8 @@ function visualCss(c, { noBackground = false } = {}) {
   const rad = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((s) => c[`border${s}Radius`] || '0px');
   if (rad.some((x) => n(x))) o.push(`border-radius:${rad.join(' ')}`);
   if (realShadow(c.boxShadow)) o.push(`box-shadow:${c.boxShadow}`);
+  // an outline drawn around the box (a frame outside the border: outline:1.5px solid bronze)
+  { const m = /^(.*\))\s+(solid|dashed|dotted|double)\s+([\d.]+)px$/.exec(c.outline || ''); if (m && n(m[3]) > 0) o.push(`outline:${borderPx(m[3] + 'px')}px ${m[2]} ${m[1]}`); }
   if (c.backdropFilter) o.push(`backdrop-filter:${c.backdropFilter};-webkit-backdrop-filter:${c.backdropFilter}`);
   if (c.filter) o.push(`filter:${c.filter}`);
   if (c.opacity && c.opacity !== '1') o.push(`opacity:${c.opacity}`);

@@ -128,6 +128,28 @@ const code = `async (page) => {
       res.views['w' + w] = { width: w, height: await p.evaluate(() => document.documentElement.scrollHeight), tree: await p.evaluate(record, null), dialogs: {} };
     }
   }
+  // wider than the design (1920): where each top-level block's content sits — kept at its width and centred
+  // (a centred container), or stretched with the screen. Keys follow the capture's ("b.<i>", "b.<i>.<j>").
+  await p.setViewportSize({ width: 1920, height: 900 });
+  await p.reload({ waitUntil: 'networkidle' });
+  await p.addStyleTag({ content: '::-webkit-scrollbar{display:none}html{scrollbar-width:none}' });
+  await p.waitForTimeout(800);
+  res.wide = await p.evaluate(() => {
+    const ext = (el) => {
+      let l = Infinity, r = -Infinity;
+      for (const d of el.querySelectorAll('*')) {
+        if (d.children.length && !/^(img|svg|a|button)$/i.test(d.tagName)) continue;
+        if (d.closest('svg') && d.tagName.toLowerCase() !== 'svg') continue;
+        const b = d.getBoundingClientRect(), cs = getComputedStyle(d);
+        if (!b.width || !b.height || cs.position === 'fixed' || cs.visibility === 'hidden') continue;
+        l = Math.min(l, b.left); r = Math.max(r, b.right);
+      }
+      return [Math.round(l * 10) / 10, Math.round(r * 10) / 10];
+    };
+    const out = {};
+    [...document.body.children].forEach((c, i) => { out['b.' + i] = ext(c); [...c.children].forEach((d, j) => { out['b.' + i + '.' + j] = ext(d); }); });
+    return { width: innerWidth, ext: out };
+  });
   res.title = await p.title();
   res.css = await p.evaluate(async () => { const o = []; for (const l of document.querySelectorAll('link[rel="stylesheet"]')) { try { o.push({ href: l.href, text: await (await fetch(l.href)).text() }); } catch {} } for (const s of document.querySelectorAll('style')) o.push({ href: null, text: s.textContent }); return o; });
   res.scripts = await p.evaluate(() => [...document.querySelectorAll('script')].map((s) => ({ src: s.src || null, type: s.type || '', text: s.src ? '' : s.textContent })));

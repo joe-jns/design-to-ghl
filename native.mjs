@@ -29,6 +29,7 @@ function readCapture(c) {
       ...Object.fromEntries(Object.keys(views).filter((k) => /^w\d+$/.test(k)).map((k) => [k, view(views[k])])) },
     css: (c.css || []).map((x) => ({ href: x.href, text: x.text ?? x.texte })),
     scripts: (c.scripts || []).map((s) => ({ src: s.src, type: s.type, text: s.text ?? s.texte })),
+    wide: c.wide || null, // where each top-level block's content sits at 1920 (capture-native)
   };
 }
 const cap = readCapture(JSON.parse(fs.readFileSync(path.join(W, 'native', 'page.json'), 'utf8')));
@@ -1274,6 +1275,18 @@ function codeEl(r) {
 }
 
 // ——— Sections ———
+/** left / right edges of the content of a desktop box (its leaf elements: texts, images, icons, links) */
+function leafExtent(k) {
+  let l = Infinity, rr = -Infinity;
+  const walk = (key) => {
+    const x = VD.tree[key]; if (!x || !visible(x) || x.cs.position === 'fixed') return;
+    const kids = x.kids.filter((c) => c.el);
+    if (!kids.length || /^(img|svg|a|button)$/.test(x.tag)) { const b = B(x); if (b.w && b.h) { l = Math.min(l, b.x); rr = Math.max(rr, b.r); } return; }
+    for (const c of kids) walk(c.el);
+  };
+  walk(k);
+  return [l, rr];
+}
 function section(r, name) {
   const s = P.make('section', name);
   for (const x of ['Top', 'Right', 'Bottom', 'Left']) s.styles['padding' + x] = G.px(0);
@@ -1296,6 +1309,17 @@ function section(r, name) {
       const mw = /px$/.test(rr.cs.maxWidth || '') ? n(rr.cs.maxWidth) : r2(b.w);
       const centred = Math.abs(b.x - (Vw - b.r)) < 2;
       (v === 'd' ? CSS : CSSM).push(`#${col.id}{max-width:${mw}px !important;margin-left:${centred ? 'auto' : r2(b.x / Vw * 100) + '%'} !important;margin-right:${centred ? 'auto' : '0'} !important}`);
+    }
+  }
+  // screens wider than the capture (1920): content kept at its width and centred on the site (a centred
+  // container) → the column's side padding grows with the screen, the section background stays full width
+  const wd = cap.wide?.ext?.[r.k], dd = visible(VD.tree[r.k]) ? leafExtent(r.k) : null;
+  if (wd && dd && isFinite(wd[0]) && isFinite(dd[0])) {
+    const extra = (cap.wide.width - VD.width) / 2;
+    const sameW = Math.abs((wd[1] - wd[0]) - (dd[1] - dd[0])) <= 4, centred = Math.abs(wd[0] - (dd[0] + extra)) <= 4;
+    if (sameW && centred && extra > 0) {
+      const p = pad(VD.tree[r.k].cs);
+      CSS.push(`@media (min-width:${VD.width + 1}px){#${col.id}{padding-left:calc(50% - ${VD.width / 2}px + ${p.l}px) !important;padding-right:calc(50% - ${VD.width / 2}px + ${p.r}px) !important}}`);
     }
   }
   if (VD.tree[r.k] && !visible(VD.tree[r.k]) && VM.tree[r.k] && visible(VM.tree[r.k])) s.extra.visibility = { value: { hideDesktop: true, hideTablet: true, hideMobile: false } }; // tablet keeps the desktop layout

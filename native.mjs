@@ -1102,6 +1102,18 @@ function placeRow(row, c, cols, single) {
       for (const it of kids) R.push(wrap(`#${it.col.id}{grid-row:${it.r.cs.gridRow || 'auto'} !important;grid-column:${it.r.cs.gridColumn || 'auto'} !important;width:auto !important;max-width:none !important;min-width:0;margin:0 !important;min-height:0 !important;height:auto !important}`));
       continue;
     }
+    // free composition: cells pulled over their neighbour by a negative left margin (a collage, cards laid on a
+    // photo). The site's row as is: one line, each cell at its declared size and margins (the design's own
+    // offsets, not measured positions); kept to the width where the site does it
+    if (!grid && !/column/.test(x.flexDirection || '') && kids.some((it) => n(it.r.cs.marginLeft) < 0)) {
+      const wrap = (css) => (v === 'd' ? `@media (min-width:${BP + 1}px){${css}}` : css);
+      R.push(wrap(`#${row.id}>.inner{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;justify-content:${justifyOf(x.justifyContent)} !important;align-items:${alignOf(x.alignItems || 'flex-start')} !important;column-gap:${x.columnGap && x.columnGap !== 'normal' ? x.columnGap : '0px'} !important;row-gap:0 !important;width:100%;padding:0}`));
+      for (const it of kids) {
+        const cs = it.r.cs, w = /^[\d.]+px$/.test(it.r.dw || '') ? it.r.dw : r2(B(it.r).w) + 'px';
+        R.push(wrap(`#${it.col.id}{flex:0 0 auto !important;width:${w} !important;max-width:none !important;min-width:0;margin:${cs.marginTop || '0px'} ${cs.marginRight || '0px'} ${cs.marginBottom || '0px'} ${cs.marginLeft || '0px'} !important;position:relative;z-index:${cs.zIndex && cs.zIndex !== 'auto' ? cs.zIndex : 'auto'}}`));
+      }
+      continue;
+    }
     const spaced = /space-between/.test(x.justifyContent || '') && !grid;
     // the gap in the "space-between" direction is free; otherwise the site's gap, fluid
     const colGap = spaced && (!x.columnGap || x.columnGap === 'normal') ? '0px' : both('col')[v], rowGap = both('row')[v];

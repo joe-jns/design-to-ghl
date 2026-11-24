@@ -42,6 +42,8 @@ const code = `async (page) => {
       await p.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
       await p.addStyleTag({ content: '::-webkit-scrollbar{display:none}html{scrollbar-width:none}' });
       await p.waitForTimeout(k === 'ghl' ? 3500 : 1500);
+      // images loaded on scroll (loading=lazy): loaded now, like in the capture (otherwise the page is shorter)
+      await p.evaluate(async () => { for (const i of document.querySelectorAll('img[loading=lazy]')) i.loading = 'eager'; await Promise.all([...document.images].map((i) => (i.complete ? null : i.decode().catch(() => null)))); });
       await p.evaluate(async () => { await document.fonts.ready; for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise(r => setTimeout(r, 60)); } scrollTo(0, 0); await new Promise(r => setTimeout(r, 1200)); });
       await page.request.post(${JSON.stringify(SERVER)} + 'widths/' + k + '-' + w + '.png', { data: await p.screenshot({ fullPage: true }) });
       const r = await p.evaluate(() => ({ h: document.documentElement.scrollHeight, overflow: document.documentElement.scrollWidth - innerWidth }));

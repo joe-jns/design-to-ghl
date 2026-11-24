@@ -301,6 +301,7 @@ One JSON file per page. Its working files go to `work/<config name>/`, which is 
 | `buttons` | (any source) button label → action, wins over the source link: `{ "type": "next-step" }` (next funnel step), `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail`, `none`. Use it to keep the actions set by hand in GHL when the page is rebuilt |
 | `links` | part of a source URL → real URL (e.g. `{ "TON-LIEN-CONDITIONS": "https://…/conditions" }`): buttons and text links that point to it go to the real page |
 | `designWidth` | for designs drawn at a fixed width (e.g. 1440): scaled between phone and that width, centred above it |
+| `effects` | scroll effects in CSS + JS (not GHL's built-in animations): `true`, or `{ "reveal", "heroIntro", "stickyHeader", "parallax", "countUp" }` each `false` to turn it off — blocks fade in and rise as they enter the screen (cards one after the other, photos settle from a slight zoom), the first content section plays in on load, a short menu bar sticks at the top with a shadow, large photo backgrounds move slower (computers), a "25 ans" counts up. Opacity / transform only, everything stays visible without the script, reduced-motion respected; the script is one Custom Code block at the end of the page |
 | `desktopWidth`, `dialogTriggers`, `scope`, `fontRenames`, `nativeBlocks`, `headings` | advanced, see the source of each step |
 
 Secrets never go in the config. The GHL session comes from the logged-in browser, and the Figma token from the

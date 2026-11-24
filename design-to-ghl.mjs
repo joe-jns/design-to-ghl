@@ -33,7 +33,11 @@ Usage: node design-to-ghl.mjs <config.json> <step> [options]
                             → push.js: create the funnel/website and page if needed, send body.json, editor Save
                             (refuses if the page was edited by hand in GHL since the last push, unless --overwrite)
   ids <funnelId> <pageId>   store the ids returned by push.js in the config
-  compare                   → compare-native.js (native) or compare.js (code): screenshots + measures of the preview
+  compare [--local]         → compare-native.js (native) or compare.js (code): screenshots + measures of the preview
+                            (after a real page: also saves it in snapshot/, the shell of the local page);
+                            --local measures the local page instead (nothing sent to GHL)
+  local                     (native) the current conversion rendered locally by GHL's own preview app, no push:
+                            local/preview.html (needs one real push + compare of this page first)
   report                    differences > 2 px per block, % of different pixels, summary.md
   widths [w1,w2,…]          → widths.js: site and preview at 360, 375, 412, 430, 1280, 1920 px
   widths --report [w1,…]    % of different pixels per width (widths/diff-<w>.png)
@@ -98,9 +102,9 @@ function hasIllustrations() {
   const list = readJson(path.join('native', 'captures.json'));
   return !!list && Object.keys(list).length > 0;
 }
-function compare(cfg) {
-  if (isCodeMode(cfg)) { node('compare-code.mjs'); return rel('compare.js'); }
-  node('compare-native.mjs'); return rel('compare-native.js');
+function compare(cfg, args = []) {
+  if (isCodeMode(cfg)) { if (args.includes('--local')) fail('--local: native mode only'); node('compare-code.mjs'); return rel('compare.js'); }
+  node('compare-native.mjs', ...args); return rel('compare-native.js');
 }
 /** Figma → work/<cfg>/site/ (+ code-files.json: fonts and images to upload). Token: env FIGMA_TOKEN or .env. */
 function figma(cfg, args = []) {
@@ -144,6 +148,12 @@ function summary(cfg, px, blockDiffs) {
   L.push(`# ${cfg.site || 'Site'} — ${cfg.page || 'page'}`, '');
   L.push(`- Source: ${cfg.source === 'figma' ? `Figma ${cfg.figma?.file} / ${cfg.figma?.node}` : cfg.url} (${isCodeMode(cfg) ? 'code' : 'native'} mode, ${pageType(cfg)})`);
   if (cfg.pageId) L.push(`- Preview: ${previewUrl(cfg, 'report')}`);
+  const src = readJson('native/ghl-source.json');
+  if (src?.source === 'local') {
+    const lr = readJson('local/report.json') || {};
+    L.push(`- Measured on: the LOCAL page (local.mjs, ${src.at}) — not pushed to GHL` + ((lr.unverified || []).length ? `; not exact: ${lr.unverified.join(', ')}` : ''));
+    for (const w of lr.warnings || []) L.push('- Warning: ' + w);
+  }
   if (cfg.pageId && cfg.locationId) L.push(`- Edit in GHL: ${appUrl(cfg)}/location/${cfg.locationId}/page-builder/${cfg.pageId}?source=${pageType(cfg)}`);
   // heights
   const h = { desktop: [null, null], mobile: [null, null] };
@@ -404,7 +414,8 @@ try {
       console.log(`→ then: node design-to-ghl.mjs ${cfgArg} ids <funnelId> <pageId>   (if the page was just created; "run" does it for you)`);
       break;
     case 'ids': saveIds(rest[0], rest[1]); break;
-    case 'compare': next(compare(cfg)); console.log(`→ then: node design-to-ghl.mjs ${cfgArg} report`); break;
+    case 'compare': next(compare(cfg, rest)); console.log(`→ then: node design-to-ghl.mjs ${cfgArg} report`); break;
+    case 'local': if (isCodeMode(cfg)) fail('local: native mode only'); node('local.mjs'); console.log(`→ then: node design-to-ghl.mjs ${cfgArg} compare --local, run it, then report`); break;
     case 'report': report(cfg); break;
     case 'widths':
       node('widths.mjs', ...rest);

@@ -39,7 +39,10 @@ Usage: node design-to-ghl.mjs <config.json> <step> [options]
   local                     (native) the current conversion rendered locally by GHL's own preview app, no push:
                             local/preview.html (needs one real push + compare of this page first)
   report                    differences > 2 px per block, % of different pixels, summary.md
-  widths [w1,w2,…]          → widths.js: site and preview at 360, 375, 412, 430, 1280, 1920 px
+  widths [w1,w2,…] [--local] → widths.js: site and preview (or the local page) at 360, 375, 412, 430, 1280, 1920 px
+  audit [--min 0.5]         (native) every defect at once: each section compared with its own counterpart, where each
+                            shift starts, blocks too wide / tall / moved / missing, pictures source | GHL per section,
+                            other widths (after widths) → audit.md + audit/*.png
   widths --report [w1,…]    % of different pixels per width (widths/diff-<w>.png)
   cycle                     (native) push + compare in one script → cycle.js
   retouch read|edit-diff|send|diff
@@ -417,6 +420,12 @@ try {
     case 'compare': next(compare(cfg, rest)); console.log(`→ then: node design-to-ghl.mjs ${cfgArg} report`); break;
     case 'local': if (isCodeMode(cfg)) fail('local: native mode only'); node('local.mjs'); console.log(`→ then: node design-to-ghl.mjs ${cfgArg} compare --local, run it, then report`); break;
     case 'report': report(cfg); break;
+    case 'audit': {
+      if (isCodeMode(cfg)) fail('audit: native mode only');
+      if (!fs.existsSync(rel('native/ghl-boxes.json'))) fail('no measure yet: run "compare" (or "compare --local") and its script first');
+      if (exec(PYTHON, [path.join(TOOL, 'audit.py'), W, ...rest], { soft: true }) === null) fail('audit.py failed — needs Python 3 + Pillow ("pip install pillow")');
+      break;
+    }
     case 'widths':
       node('widths.mjs', ...rest);
       if (!rest.includes('--report')) { next(rel('widths.js')); console.log(`→ then: node design-to-ghl.mjs ${cfgArg} widths --report`); }

@@ -1378,6 +1378,46 @@ for (const V of [VD, VM, VT, ...VB]) {
   }
 }
 
+// ——— Free compositions on phones (a collage of tiles, cards laid on a photo): a design made for computers only
+//     falls apart when its cells are stacked one per line. The block that holds it keeps its computer layout on
+//     phones (its mobile measures become its desktop ones), scaled down to the width of the screen ———
+const SCALED = []; // { k, w: desktop width, side: space left around it on a 390 px phone }
+{
+  const sectionKeys = new Set(VD.tree.b.kids.filter((c) => c.el).map((c) => c.el));
+  const within = (k, top) => { for (let x = k; x; x = VD.tree[x]?.p) if (x === top) return true; return false; };
+  for (const r of Object.values(VD.tree)) {
+    if (!/flex/.test(r.cs.display || '') || /column/.test(r.cs.flexDirection || '')) continue;
+    if (!r.kids.some((c) => c.el && VD.tree[c.el] && n(VD.tree[c.el].cs.marginLeft) < 0)) continue;
+    // the highest ancestor as wide as the composition (the collage with its other rows of tiles), below the section
+    let top = r;
+    for (let x = VD.tree[r.p]; x && !sectionKeys.has(x.k) && x.k !== 'b' && Math.abs(B(x).w - B(r).w) < 2; x = VD.tree[x.p]) top = x;
+    const mt = VM.tree[top.k];
+    if (!mt || !visible(mt) || SCALED.some((s) => within(top.k, s.k))) continue;
+    const parentM = VM.tree[mt.p];
+    const room = parentM ? contentBox(parentM).r - contentBox(parentM).x : VM.width - 40;
+    if (B(top).w <= room) continue; // it fits the phone as it is
+    const dx = mt.box[0] - top.box[0], dy = mt.box[1] - top.box[1];
+    // the phone measures around it follow: what came after the stacked version moves by the difference of
+    // height (the zoom gives the real height at display), its ancestors grow by it
+    const oldBottom = mt.box[1] + mt.box[3], delta = top.box[3] - mt.box[3];
+    const ancestors = new Set(); for (let x = mt.p; x; x = VM.tree[x]?.p) ancestors.add(x);
+    for (const [k, m] of Object.entries(VM.tree)) {
+      if (within(k, top.k) || !m.box) continue;
+      if (ancestors.has(k)) m.box = [m.box[0], m.box[1], m.box[2], m.box[3] + delta];
+      else if (m.box[1] >= oldBottom - 1) m.box = [m.box[0], m.box[1] + delta, m.box[2], m.box[3]];
+      for (const c of m.kids || []) if (c.box && c.box[1] >= oldBottom - 1 && !ancestors.has(k)) c.box = [c.box[0], c.box[1] + delta, c.box[2], c.box[3]];
+    }
+    for (const [k, d] of Object.entries(VD.tree)) {
+      if (!within(k, top.k)) continue;
+      const copy = JSON.parse(JSON.stringify(d));
+      copy.box = [d.box[0] + dx, d.box[1] + dy, d.box[2], d.box[3]];
+      if (k === top.k) copy.p = mt.p;
+      VM.tree[k] = copy;
+    }
+    SCALED.push({ k: top.k, w: r2(B(top).w), side: VM.width - room });
+  }
+}
+
 // ——— Page ———
 const blocks = [];
 for (const c of VD.tree.b.kids.filter((x) => x.el)) {
@@ -1396,6 +1436,16 @@ for (const r of blocks) {
   section(r, (r.cls.split(' ').find((x) => x !== 'bloc') || r.tag) + '-' + (++i));
 }
 for (const id of Object.keys(VD.dialogs)) dialogPopup(id);
+// the scaled compositions: computer width, centred, zoomed to the room the screen leaves (per 10 px of width)
+for (const s of SCALED) {
+  const id = MAP[s.k]; if (!id) continue;
+  mob(`#${id}{width:${s.w}px !important;max-width:none !important;min-width:0 !important;margin-left:auto !important;margin-right:auto !important;flex:0 0 auto !important}`);
+  for (let w = 320; w < 768; w += 10) {
+    const z = Math.min(1, Math.floor((w - s.side) / s.w * 1000) / 1000);
+    mob(`@media (min-width:${w}px) and (max-width:${w + 9.98}px){#${id}{zoom:${z}}}`);
+  }
+  notes.push(`Phone: the composition ${id} keeps its computer layout, scaled to the screen width (it fell apart when stacked).`);
+}
 
 // site fonts: @font-face copied, files in the Media library (like the code mode)
 const siteCss = cap.css.map((c) => c.text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (all, q, u) => { if (/^(data:|#)/.test(u)) return all; const abs = new URL(u, c.href || cap.url).href; const key = 'code/' + path.basename(new URL(abs).pathname); return `url(${(cfg.images || {})[key] || abs})`; })).join('\n');

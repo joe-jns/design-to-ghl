@@ -829,7 +829,12 @@ function fillColumn(col, r, opts = {}) {
     MAP[c.k] = row.id;
     push(row, c.k, 'row');
   };
-  visit(r);
+  // a section laid out as a row (a photo next to a text, side by side): one GHL row with a column per child,
+  // not its children stacked — the column keeps the section's background and padding
+  if (opts.section && horizontal(r, 'd')) {
+    const row = nestedRow(r, { bare: true });
+    push(row, r.k, 'row', (v) => contentBox(rec(v, r.k)));
+  } else visit(r);
   col.child = items.map((i) => i.id);
   // absolute elements with content (tags, badges): placed absolutely in the column
   for (const a of absKids(r, 'd')) {
@@ -998,7 +1003,7 @@ function decorations(id, r) {
 }
 
 /** Nested row for box `c`: one column per child if it is horizontal, otherwise a single column. */
-function nestedRow(c) {
+function nestedRow(c, { bare = false } = {}) {
   const row = mkRow(c.cls.split(' ')[0] || c.tag);
   ALL.push(row);
   if (!horizontal(c)) {
@@ -1007,8 +1012,10 @@ function nestedRow(c) {
     placeRow(row, c, [{ col, k: c.k }], true);
     return row;
   }
-  // horizontal box: the box's visuals on the row, one column per child
-  boxStyle(row.id, c); decorations(row.id, c);
+  // horizontal box: the box's visuals on the row, one column per child (bare: the box already has them —
+  // a section laid out as a row, whose column holds its background and padding)
+  if (bare) CSS.push(`#${row.id}{padding:0 !important;margin:0 !important;background:none !important;border:0 !important;box-shadow:none !important;width:100% !important}`);
+  else { boxStyle(row.id, c); decorations(row.id, c); }
   const kids = flowKids(c, 'd');
   const cell = (k) => {
     if (isButton(k) || isText(k) || k.tag === 'svg' || isList(k) || iconBox(k) || k.tag === 'img') {
@@ -1285,7 +1292,7 @@ function section(r, name) {
   decorations(s.id, r);
   const mobileOnly = visible(rec('d', r.k)) ? null : 'm';
   if (mobileOnly) swapView('m');
-  fillColumn(col, r);
+  fillColumn(col, r, { section: true });
   if (mobileOnly) swapView('d');
   row.child = [col.id]; s.child = [row.id];
   MAP[r.k] = s.id;

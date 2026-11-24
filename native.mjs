@@ -916,6 +916,14 @@ function tallerThanContent(rr, v) {
   const inner = B(rr).h - borders(rr.cs).t - borders(rr.cs).b - pad(rr.cs).t - pad(rr.cs).b;
   return inner - (bottom - top) > 2;
 }
+/** the site box is shorter than its content (a 330 px card holding 354 px, a column as tall as the photo next to
+ *  it): the content overflows it on the site — GHL would grow the box, so the height is kept */
+function shorterThanContent(rr, v) {
+  const kids = flowKids(rr, v); if (!kids.length) return false;
+  const bottom = Math.max(...kids.map((k) => B(k).b + n(k.cs.marginBottom))), top = Math.min(...kids.map((k) => B(k).y - n(k.cs.marginTop)));
+  const inner = B(rr).h - borders(rr.cs).t - borders(rr.cs).b - pad(rr.cs).t - pad(rr.cs).b;
+  return bottom - top - inner > 2;
+}
 /** min-height declared by the site in px (0 if none) */
 const siteMin = (rr) => (/px$/.test(rr.cs.minHeight || '') ? r2(n(rr.cs.minHeight)) : 0);
 /** padding of a site box, fluid side by side (phone value → computer value) */
@@ -955,6 +963,10 @@ function boxStyle(id, r) {
     // a box as tall as the screen on the site (100vh hero): the same share of the screen, never below its own minimum
     const mh = rr.vh ? `max(${minH[v]}, ${rr.vh}svh)` : minH[v];
     const o = [...visualCss(rr.cs), 'box-sizing:border-box', 'padding:' + padding[v] + ' !important', 'min-height:' + mh];
+    // the content overflows the box (as on the site): its blocks keep their size instead of shrinking to fit
+    const over = shorterThanContent(rr, v);
+    if (over) o.push('height:' + r2(B(rr).h) + 'px !important', 'overflow:visible');
+    if (over) (v === 'd' ? CSS : CSSM).push('#' + id + '>.inner>*{flex-shrink:0 !important}');
     // a minimum height: the content area fills it, so the site's alignment (content at the bottom of a
     // 580 px band) applies to the whole height
     const fillCss = `#${id}{display:flex !important;flex-direction:column !important}#${id}>.inner{flex:1 1 auto !important}`;

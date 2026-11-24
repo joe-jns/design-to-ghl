@@ -2,7 +2,8 @@
 // of every native block listed in map.json (site key → GHL id), screenshots the page (ghl-desktop.png,
 // ghl-mobile.png) and writes native/ghl-boxes.json. Then `node compare-native.mjs <cfg> --report` compares with
 // the site capture and lists the differences > 2 px, from the top of the page down.
-// Usage: node compare-native.mjs <config.json> [--report]
+// With --local, the page built by local.mjs is measured instead (served on the preview URL, nothing sent to GHL).
+// Usage: node compare-native.mjs <config.json> [--local] [--report]
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, previewUrl, desktopWidth, SERVER } from './lib/config.mjs';
@@ -37,14 +38,20 @@ if (process.argv.includes('--report')) {
 }
 
 const preview = previewUrl(cfg, 'compare');
+// --local: the page built by local.mjs (local/preview.html) is served on the preview URL instead of GHL's
+const LOCAL = process.argv.includes('--local');
+if (LOCAL && !fs.existsSync(path.join(W, 'local', 'preview.html'))) { console.error('error: no local page yet — run the "local" step first'); process.exit(1); }
 const map = J('map.json');
 const ids = [...new Set(Object.values(map))].filter((id) => !id.startsWith('hl_main_popup'));
 const code = `async (page) => {
   const ids = ${JSON.stringify(ids)};
   const res = {};
+  const LOCAL = ${LOCAL};
+  const localHtml = LOCAL ? await (await page.request.get(${JSON.stringify(SERVER)} + 'local/preview.html?t=' + Date.now())).text() : null;
   for (const [name, w] of [['desktop', ${desktopWidth(cfg)}], ['mobile', 390]]) {
     const p = await page.context().newPage();
     await p.setViewportSize({ width: w, height: 900 });
+    if (LOCAL) await p.route(${JSON.stringify(preview)} + '*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: localHtml }));
     const resp = await p.goto(${JSON.stringify(preview)} + '?t=' + Date.now(), { waitUntil: 'networkidle', timeout: 60000 });
     if (resp && resp.status() >= 400) { await p.close(); return { error: 'the preview ' + ${JSON.stringify(preview)} + ' answered HTTP ' + resp.status() + ' — check "previewDomain" (a domain connected to this funnel/website in GHL) and "pageId"' }; }
     // right after a save, the preview may serve an incomplete version: reload until the native styles are
@@ -76,8 +83,11 @@ const code = `async (page) => {
     await p.close();
   }
   await page.request.post(${JSON.stringify(SERVER)} + 'native/ghl-boxes.json', { data: JSON.stringify(res) });
-  return { desktop: res.desktop.__height, mobile: res.mobile.__height, measured: Object.keys(res.desktop).length };
+  await page.request.post(${JSON.stringify(SERVER)} + 'native/ghl-source.json', { data: JSON.stringify({ source: LOCAL ? 'local' : 'ghl', at: new Date().toISOString() }) });
+  // the real preview as served: the shell of the local preview (local.mjs)
+  if (!LOCAL) { const r = await page.request.get(${JSON.stringify(preview)} + '?t=' + Date.now()); if (r.ok()) await page.request.post(${JSON.stringify(SERVER)} + 'snapshot/preview.html', { data: await r.text() }); }
+  return { source: LOCAL ? 'local' : 'ghl', desktop: res.desktop.__height, mobile: res.mobile.__height, measured: Object.keys(res.desktop).length };
 }`;
 const out = path.join(W, 'compare-native.js');
 fs.writeFileSync(out, code);
-console.log(out + ' ready (' + ids.length + ' blocks)');
+console.log(out + ' ready (' + ids.length + ' blocks' + (LOCAL ? ', local page' : '') + ')');

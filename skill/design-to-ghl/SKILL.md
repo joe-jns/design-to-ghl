@@ -57,6 +57,21 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
 7. **Report** — preview link, desktop/mobile fidelity, native blocks vs Custom Code, what is missing (buttons without
    action, forms), full paths of the screenshots.
 
+## Before saying it is done (mistakes already made — do not repeat)
+
+1. **Check the source first.** When the source is generated (a Maquette / Figma design turned into HTML), compare it
+   with the design's own render before converting: broken images (paths like `C:\…` a page cannot load), merged
+   buttons, missing photos are defects of the source, not of GHL. Fix the generator, not the page.
+2. **Design drawn at one width only** (a 1440 mockup): set `"designWidth": 1440` in the config — scaled between phone
+   and 1440, centred above. Without it the page overflows at 1280 and sits on the left at 1920.
+3. **Every width, every time:** `widths --local` at 360, 375, 412, 430, 1024, 1280, 1440, 1680, 1920. Nothing
+   overflows (`overflow` 0), the content is centred at 1920 like the source, no text cut, then `audit` and look at
+   every `audit/*.png`. Measuring at 1440 / 390 only is not a check.
+4. **A step that failed is re-run before any conclusion** (screenshot refused, memory short): the files on disk are
+   then from the previous run — never report numbers from them.
+5. **A design not made for phones** (the source stacks everything): the phone version must be clean, not identical —
+   no overflow, readable, compositions kept (they are scaled, `native.mjs`), buttons that fit.
+
 ## Pitfalls
 
 - After a push, the preview can serve an old build for a few seconds: `compare` reloads until styles are applied.

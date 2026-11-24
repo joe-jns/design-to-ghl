@@ -190,6 +190,21 @@ The GHL preview (`https://<your domain>/preview/<pageId>`) is screenshotted at b
 the source, block by block and pixel by pixel. `summary.md` gives you the preview link, the fidelity, the
 block counts and the list of things to check, such as buttons without an action or forms to replace.
 
+`audit` lists every defect in one pass instead: each section is compared with its own counterpart (a shift that
+starts higher up counts once, where it starts), the blocks where a vertical shift begins or that are too wide,
+tall, moved or missing, the other screen widths, and a picture source | GHL of every section with differences.
+
+### Local preview: iterate without pushing
+
+A push takes minutes (the GHL editor must compile the page). After the first push, the page can be checked
+locally in seconds: `local` draws the current conversion with **GHL's own preview app** (taken from the real
+preview of the page), and the CSS GHL's server would write for each block comes from `lib/ghl-css.mjs`, a copy of
+GHL's rules checked block by block against real previews (`node test/ghl-css-check.mjs <folder>`: 2 217 / 2 217
+blocks identical on 9 real pages; the local page matches the real preview at 0.00 %). Then `compare --local`,
+`widths --local`, `report` and `audit` measure the local page; nothing is sent to GHL. Blocks without a CSS generator
+(FAQ, navigation menus) reuse what GHL served at the last push, and `local` says when their settings changed since.
+One real push at the end confirms the result.
+
 ## Your manual edits are never overwritten
 
 The point of native blocks is that you keep editing the page in GHL. So:

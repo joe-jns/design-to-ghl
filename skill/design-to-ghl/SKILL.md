@@ -39,12 +39,22 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
    From Claude Code with the Playwright MCP: start `node design-to-ghl.mjs <cfg> serve` in the background, then run each
    step and execute the script it prints with `browser_run_code_unsafe(filename = …)`:
    `[figma →] capture → convert → [illustrations →] upload → upload --merge → convert → push → ids → compare → report`.
-3. **Judge** — read `work/<cfg>/summary.md` and `report.md`, and **look at** the desktop and mobile screenshots
+3. **Audit everything at once** — after the first push + compare (and `widths`), run `audit` and read `audit.md`: every
+   section compared with its own counterpart, where each vertical shift **starts**, blocks too wide / tall / moved /
+   missing, other widths, and a picture source | GHL per section with differences (`audit/*.png`) — look at every one
+   of them. Make the list of ALL defects first, then fix them together; never fix one, push, measure, find the next.
+4. **Iterate locally, push once** — after fixing `native.mjs`: `convert → local → compare --local` (+ `widths --local`)
+   `→ report / audit`. The local page is drawn by GHL's own preview app from our blocks, with the CSS GHL's server
+   would write (`lib/ghl-css.mjs`, checked block by block: `node test/ghl-css-check.mjs` on saved real previews) —
+   identical to the real preview (0.00 % on real pages), in seconds, nothing sent. Blocks without a CSS generator
+   (FAQ, menus) reuse the CSS of the last real push: `local` lists them when their settings changed. When the audit is
+   clean, one real `push` + `compare` confirms it.
+5. **Judge** — read `work/<cfg>/summary.md` and `report.md`, and **look at** the desktop and mobile screenshots
    (`work/<cfg>/ghl-desktop.png`, `ghl-mobile.png`, `diff-*.png`): a short line or a clipped text does not always show in
    the numbers. Then `widths` (360, 375, 412, 430, 1280, 1920): centred, no horizontal overflow, heights close to the source.
-4. **Fix the rules, not the page** — a systematic difference is fixed in `native.mjs` (or `figma-import.mjs`), then the
+6. **Fix the rules, not the page** — a systematic difference is fixed in `native.mjs` (or `figma-import.mjs`), then the
    chain is run again; hand edits of `body.json` are lost at the next run.
-5. **Report** — preview link, desktop/mobile fidelity, native blocks vs Custom Code, what is missing (buttons without
+7. **Report** — preview link, desktop/mobile fidelity, native blocks vs Custom Code, what is missing (buttons without
    action, forms), full paths of the screenshots.
 
 ## Pitfalls

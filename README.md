@@ -321,8 +321,10 @@ convert                  capture → GHL page (body.json, report.md)
 illustrations            screenshots of HTML illustrations declared role="img"
 upload / upload --merge  send fonts and images to the Media folder / store their URLs in the config
 push [--new-page "Name"] [--overwrite]
-compare / report         screenshots of the preview, differences per block, % of pixels, summary.md
-widths [360,375,…]       site vs preview at several widths
+compare [--local] / report  screenshots of the preview (or the local page), differences per block, % of pixels, summary.md
+widths [360,375,…] [--local]  site vs preview (or the local page) at several widths
+local                    the current conversion drawn locally by GHL's preview app, no push (after one real push + compare)
+audit                    every defect at once, section by section, with pictures (audit.md, audit/*.png)
 retouch read|edit-diff|send|diff
 run <script.js>          run a generated browser script (standalone Playwright)
 ```

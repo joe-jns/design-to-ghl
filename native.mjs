@@ -1436,6 +1436,16 @@ for (const r of blocks) {
   section(r, (r.cls.split(' ').find((x) => x !== 'bloc') || r.tag) + '-' + (++i));
 }
 for (const id of Object.keys(VD.dialogs)) dialogPopup(id);
+// phones: a button wider than the room its box leaves (a label kept on one line by a design made for computers)
+// takes the room and its label may wrap — never wider than the screen
+for (const [k, id] of Object.entries(MAP)) {
+  if (!/^button-/.test(id)) continue;
+  const m = VM.tree[k], pm = m && VM.tree[m.p];
+  if (!m || !visible(m) || !pm) continue;
+  let room = contentBox(pm).r;
+  for (let x = pm; x && x.k !== 'b'; x = VM.tree[x.p]) room = Math.min(room, contentBox(x).r);
+  if (B(m).r > room + 1) mob(`#${id}{width:100% !important;max-width:100% !important}#${id}_btn{width:100% !important}#${id} .main-heading-button{white-space:normal !important}`);
+}
 // the scaled compositions: computer width, centred, zoomed to the room the screen leaves (per 10 px of width)
 for (const s of SCALED) {
   const id = MAP[s.k]; if (!id) continue;

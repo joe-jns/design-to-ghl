@@ -1480,7 +1480,9 @@ g.pageStyles = [
   `/* Mobile */`, `@media (max-width:${BP}px){`, '.c-section .c-row{padding-left:0 !important;padding-right:0 !important}', `body{${(() => { const q = pad(VM.tree.b.cs); return `padding:${q.t}px ${q.r}px ${q.b}px ${q.l}px`; })()}}`, ...CSSM, '}',
   // design drawn at a fixed width (config "designWidth"): between phone and that width, the whole page is
   // scaled in 32 px steps (composition kept as is, nothing overflows)
-  ...(DW ? ['/* Scaling between phone and design width */', ...(() => { const o = []; for (let w = BP + 1; w < DW; w += 32) o.push(`@media (min-width:${w}px){body{zoom:${(w / DW).toFixed(4)}}}`); o.push(`@media (min-width:${DW}px){body{zoom:1}}`);
+  ...(DW ? ['/* Scaling between phone and design width */', ...(() => { const o = []; for (let w = BP + 1; w < DW; w += 32) { const z = (w / DW).toFixed(4); o.push(`@media (min-width:${w}px){body{zoom:${z};width:100% !important;min-width:0 !important}html{overflow-x:hidden}}`); } o.push(`@media (min-width:${DW}px){body{zoom:1;width:auto !important}}`);
+    // (an explicit width:100% on the zoomed body: Chrome lays it out at screen / zoom, so once zoomed it fills the
+    // screen exactly — without it the page is laid out at the screen width and shrinks, leaving a strip on the right)
     // wider than the design: full-width backgrounds, content centred on the design width
     o.push(`@media (min-width:${DW + 1}px){${P.sections.map((x) => `#${x.id}>.inner`).join(',')}{max-width:${DW}px !important;margin-left:auto !important;margin-right:auto !important}}`); return o; })()] : []),
 ].join('\n');

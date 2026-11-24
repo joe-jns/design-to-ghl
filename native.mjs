@@ -4,6 +4,7 @@
 // (gradients, shadows, borders, exact positions). Custom Code: only when no native block can do it
 // (e.g. a form from another GHL account), flagged in the report.
 // Usage: node native.mjs <config.json>   → <work>/body.json, map.json (site key → GHL id), report.md
+import { effectsCode } from './lib/effects.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as G from './lib/ghl.mjs';
@@ -1583,6 +1584,18 @@ if (ported.length) {
   if (colE) { colE.child.push(e.id); last.elements.push(e); }
   g.pageStyles += '\n/* Rules of the states the site scripts switch on (ported) */\n' + ported.flatMap((p) => p.css).join('\n');
   notes.push(ported.length + ' site script(s) carried over in one Custom Code block at the end of the page (they drive native blocks: ids rewritten).');
+}
+// scroll effects asked in the config (CSS + JS, not GHL's built-in animations): lib/effects.mjs
+if (cfg.effects) {
+  const fx = effectsCode(cfg.effects === true ? {} : cfg.effects);
+  const last = P.sections[P.sections.length - 1];
+  const rowE = last.elements.find((x) => x.id === last.metaData.child[0]);
+  const colE = rowE && last.elements.find((x) => x.id === rowE.child[0]);
+  const e = P.make('custom-code', 'effects');
+  e.extra.customCode = { value: '<script>' + fx.js + '</script>' };
+  if (colE) { colE.child.push(e.id); last.elements.push(e); CSS.push(`#${e.id}{margin:0 !important;height:0;overflow:hidden}`); }
+  g.pageStyles += '\n' + fx.css;
+  notes.push('Effects (config "effects"): CSS in the Custom CSS, their script in one Custom Code block at the end of the page (GHL has no native place for a script; its built-in animations are not used).');
 }
 if (dropped.length) notes.push(dropped.length + ' site script(s) not copied (they reach elements that have no GHL block): ' + dropped.map((t) => '"' + t.replace(/\s+/g, ' ') + '…"').join(', '));
 

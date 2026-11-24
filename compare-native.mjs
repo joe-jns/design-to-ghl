@@ -6,6 +6,7 @@
 // Usage: node compare-native.mjs <config.json> [--local] [--report]
 import fs from 'node:fs';
 import path from 'node:path';
+import { SHOT } from './lib/shot.mjs';
 import { loadConfig, previewUrl, desktopWidth, SERVER } from './lib/config.mjs';
 
 const { cfg, W } = loadConfig(process.argv[2]);
@@ -43,7 +44,7 @@ const LOCAL = process.argv.includes('--local');
 if (LOCAL && !fs.existsSync(path.join(W, 'local', 'preview.html'))) { console.error('error: no local page yet — run the "local" step first'); process.exit(1); }
 const map = J('map.json');
 const ids = [...new Set(Object.values(map))].filter((id) => !id.startsWith('hl_main_popup'));
-const code = `async (page) => {
+const code = `async (page) => {${SHOT}
   const ids = ${JSON.stringify(ids)};
   const res = {};
   const LOCAL = ${LOCAL};
@@ -63,8 +64,10 @@ const code = `async (page) => {
       await p.reload({ waitUntil: 'networkidle' });
     }
     await p.addStyleTag({ content: '::-webkit-scrollbar{display:none}html{scrollbar-width:none}' });
+    // images loaded on scroll (GHL images are lazy): all loaded and decoded before the screenshot
+    await p.evaluate(async () => { for (const i of document.images) if (i.loading === 'lazy') i.loading = 'eager'; await Promise.all([...document.images].map((i) => (i.decode ? i.decode().catch(() => null) : null))); });
     await p.evaluate(async () => { await document.fonts.ready; for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise(r => setTimeout(r, 90)); } scrollTo(0, 0); await new Promise(r => setTimeout(r, 1500)); });
-    await page.request.post(${JSON.stringify(SERVER)} + 'ghl-' + name + '.png', { data: await p.screenshot({ fullPage: true }) });
+    await page.request.post(${JSON.stringify(SERVER)} + 'ghl-' + name + '.png', { data: await fullShot(p) });
     res[name] = await p.evaluate((ids) => {
       const o = { __height: document.documentElement.scrollHeight };
       for (const id of ids) {

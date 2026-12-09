@@ -10,5 +10,5 @@ const read = (f) => {
   if (!fs.existsSync(p)) { console.error('error: ' + p + ' not found (build it first: push / compare)'); process.exit(1); }
   return fs.readFileSync(p, 'utf8');
 };
-fs.writeFileSync(path.join(W, 'cycle.js'), `async (page) => {\n  const push = await (${read('push.js')})(page);\n  if (push.autosave !== 201) return { push };\n  const measure = await (${read('compare-native.js')})(page);\n  return { push: { funnelId: push.funnelId, pageId: push.pageId, autosave: push.autosave, editorSave: push.editorSave }, measure };\n}`);
+fs.writeFileSync(path.join(W, 'cycle.js'), `async (page) => {\n  const push = await (${read('push.js')})(page);\n  if (push.autosave !== 201 || push.err) return { push };\n  const measure = await (${read('compare-native.js')})(page);\n  return { push: { funnelId: push.funnelId, pageId: push.pageId, autosave: push.autosave, editorSave: push.editorSave }, measure };\n}`);
 console.log(path.join(W, 'cycle.js') + ' ready');

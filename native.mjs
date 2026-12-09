@@ -133,13 +133,16 @@ function visualCss(c, { noBackground = false } = {}) {
   // background images of a local / Figma source point to the local server: use their GHL Media copy (key = absolute URL)
   if (c.backgroundImage) o.push(`background-image:${mediaUrls(c.backgroundImage)}`);
   if (c.backgroundImage) { if (c.backgroundSize) o.push(`background-size:${c.backgroundSize}`); if (c.backgroundPosition) o.push(`background-position:${c.backgroundPosition}`); if (c.backgroundRepeat) o.push(`background-repeat:${c.backgroundRepeat}`); }
+  // gradient text (background clipped to the letters): the clip, otherwise the gradient fills the whole box
+  if (c.backgroundImage && (c.backgroundClip === 'text' || c.webkitBackgroundClip === 'text')) o.push('-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;padding-right:0.12em;margin-right:-0.12em');
+  // (the gradient is only painted inside the box: the last letter's overhang, tight letter-spacing, needs room)
   // width measured on a screen with a non-integer scale (e.g. 1.81 px for 2 px): snapped back to the declared integer
   for (const s of ['Top', 'Right', 'Bottom', 'Left']) if (n(c[`border${s}Width`])) o.push(`border-${s.toLowerCase()}:${borderPx(c[`border${s}Width`])}px ${c[`border${s}Style`] || 'solid'} ${c[`border${s}Color`]}`);
   const rad = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((s) => c[`border${s}Radius`] || '0px');
   if (rad.some((x) => n(x))) o.push(`border-radius:${rad.join(' ')}`);
   if (realShadow(c.boxShadow)) o.push(`box-shadow:${c.boxShadow}`);
   // an outline drawn around the box (a frame outside the border: outline:1.5px solid bronze)
-  { const m = /^(.*\))\s+(solid|dashed|dotted|double)\s+([\d.]+)px$/.exec(c.outline || ''); if (m && n(m[3]) > 0) o.push(`outline:${borderPx(m[3] + 'px')}px ${m[2]} ${m[1]}`); }
+  { const ol = c.outline || ''; const m = /^(.*\))\s+(solid|dashed|dotted|double)\s+([\d.]+)px$/.exec(ol) || ((x) => x && [x[0], x[3], x[2], x[1]])(/^([\d.]+)px\s+(solid|dashed|dotted|double)\s+(.*\))$/.exec(ol)); /* Chrome gives "1px solid rgb()" or "rgb() solid 1px" */ if (m && n(m[3]) > 0) o.push(`outline:${borderPx(m[3] + 'px')}px ${m[2]} ${m[1]};outline-offset:${c.outlineOffset || '0px'}`); }
   if (c.backdropFilter) o.push(`backdrop-filter:${c.backdropFilter};-webkit-backdrop-filter:${c.backdropFilter}`);
   if (c.filter) o.push(`filter:${c.filter}`);
   if (c.opacity && c.opacity !== '1') o.push(`opacity:${c.opacity}`);
@@ -250,7 +253,8 @@ function decoImg(d, v = 'd') {
 const INLINE_PROPS = ['marginLeft', 'marginRight', 'marginTop', 'marginBottom', 'color', 'backgroundImage', 'backgroundColor', 'webkitBackgroundClip', 'backgroundClip', 'webkitTextFillColor', 'fontSize', 'fontWeight', 'fontStyle', 'fontFamily', 'letterSpacing', 'textTransform', 'textDecorationLine', 'display', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopLeftRadius', 'opacity', 'whiteSpace', 'lineHeight', 'verticalAlign', 'textShadow'];
 const kebab = (p) => p.replace(/^webkit/, '-webkit').replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-function absUrl(u) { try { return new URL(u, cap.url).href; } catch { return u; } }
+function absUrl(u) { if (/^\s*\{\{[^}]+\}\}\s*$/.test(String(u))) return String(u).trim(); // a GHL merge field (custom value) is kept as is
+  try { return new URL(u, cap.url).href; } catch { return u; } }
 const localSource = /^(file:|https?:\/\/(127\.0\.0\.1|localhost)[:/])/.test(cap.url || '');
 const deadLink = (u) => (cfg.linksWithoutAction || []).some((x) => String(u || '').toLowerCase().includes(String(x).toLowerCase()));
 const linkUrl = (u) => (/^(#|mailto:|tel:)/.test(u) || (localSource && !/^https?:/.test(u)) ? u : absUrl(u));
@@ -361,7 +365,7 @@ function textEl(r) {
   // text taller than its box (giant word in a 250 px band, cut by its section): the box keeps the site's
   // height and the text overflows it, as on the site
   const tallKid = (x) => x && x.kids.some((q) => q.el && rec(x === r ? 'd' : 'm', q.el) && lh(rec(x === r ? 'd' : 'm', q.el).cs) > B(x).h + 2);
-  if (tallKid(r)) { pairCss(T, 'height', fluidOf(r.k, (x) => B(x).h), ' !important'); CSS.push(`${T}{overflow:visible}#${e.id},#${e.id}>.text-output{overflow:visible !important}`); }
+  if (tallKid(r)) { pairCss(T, 'height', fluidOf(r.k, (x) => B(x).h), ' !important'); CSS.push(`${T}{overflow:visible}#${e.id},#${e.id}>:is(.text-output,.c${e.id}){overflow:visible !important}`); }
   CSS.push(`${T}{${base.join(';')}}`);
   if (mr && visible(mr)) { const m = [...layoutCss(mr.cs)]; m.push(`white-space:${mr.cs.whiteSpace || 'normal'}`); mob(`${T}{${m.join(';')}}`); }
   if (mr) { const m = []; if (lhRatio(mr.cs) !== lhRatio(c)) m.push(`line-height:${lhRatio(mr.cs)} !important`); if (ls(mr.cs) !== ls(c)) m.push(`letter-spacing:${ls(mr.cs)}px !important`); if (mr.cs.textAlign !== c.textAlign) m.push(`text-align:${mr.cs.textAlign} !important`); if (m.length) mob(`${T}{${m.join(';')}}`); }
@@ -371,27 +375,27 @@ function textEl(r) {
   if (vis.length || p.t || p.r || p.b || p.l) {
     // content centred in its box (round pill, tag): like on the site
     const centred = (x) => /flex|grid/.test(x.display || '') ? ['display:flex', `align-items:${/center/.test(x.alignItems || '') ? 'center' : 'flex-start'}`, `justify-content:${/center/.test(x.justifyContent || '') || /center/.test(x.textAlign || '') ? 'center' : 'flex-start'}`] : [];
-    CSS.push(`#${e.id}>.text-output{${[...vis, 'box-sizing:border-box', ...centred(c)].join(';')}}`);
+    CSS.push(`#${e.id}>:is(.text-output,.c${e.id}){${[...vis, 'box-sizing:border-box', ...centred(c)].join(';')}}`);
     // on phones the box may change (a table cell stacked under its row head: other corners, other borders)
     if (mr && visible(mr)) {
       const mv = visualCss(mr.cs), rad = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((s) => mr.cs[`border${s}Radius`] || '0px').join(' ');
-      if (mv.join(';') !== vis.join(';')) mob(`#${e.id}>.text-output{${[...mv.filter((x) => !/^border-radius/.test(x)), 'border-radius:' + rad].join(';')}}`);
+      if (mv.join(';') !== vis.join(';')) mob(`#${e.id}>:is(.text-output,.c${e.id}){${[...mv.filter((x) => !/^border-radius/.test(x)), 'border-radius:' + rad].join(';')}}`);
     }
     // a table cell with its own box (white td): as tall as its row, like on the site
     const up = r.p && rec('d', r.p);
-    if (up && /table-row/.test(up.cs.display || '')) CSS.push(`[id^="col-"]:has(> .inner > #${e.id}){align-self:stretch !important}[id^="col-"]:has(> .inner > #${e.id})>.inner{height:100%}#${e.id}{flex:1 1 auto !important;align-self:stretch !important;display:flex !important;flex-direction:column}#${e.id}>.text-output{flex:1 1 auto}`);
-    pairCss(`#${e.id}>.text-output`, 'padding', fluidPad(r.k));
+    if (up && /table-row/.test(up.cs.display || '')) CSS.push(`[id^="col-"]:has(> .inner > #${e.id}){align-self:stretch !important}[id^="col-"]:has(> .inner > #${e.id})>.inner{height:100%}#${e.id}{flex:1 1 auto !important;align-self:stretch !important;display:flex !important;flex-direction:column}#${e.id}>:is(.text-output,.c${e.id}){flex:1 1 auto}`);
+    pairCss(`#${e.id}>:is(.text-output,.c${e.id})`, 'padding', fluidPad(r.k));
     // a height the site declares (h-14 pill, no vertical padding): same height
     const dhOf = (x) => (x && visible(x) && /^[\d.]+px$/.test(x.dh || '') ? n(x.dh) : 0);
-    if (dhOf(r)) CSS.push(`#${e.id}>.text-output{min-height:${dhOf(r)}px}`);
-    if (mr && dhOf(mr) && dhOf(mr) !== dhOf(r)) mob(`#${e.id}>.text-output{min-height:${dhOf(mr)}px}`);
+    if (dhOf(r)) CSS.push(`#${e.id}>:is(.text-output,.c${e.id}){min-height:${dhOf(r)}px}`);
+    if (mr && dhOf(mr) && dhOf(mr) !== dhOf(r)) mob(`#${e.id}>:is(.text-output,.c${e.id}){min-height:${dhOf(mr)}px}`);
     // a label in its own box (pill, badge, tag) on one line on the site: one line here too, whatever a
     // slightly different text rendering does to its width
     if (singleLine(r)) CSS.push(`@media (min-width:${BP + 1}px){${T}{white-space:nowrap !important}}`);
     if (mr && visible(mr) && singleLine(mr)) mob(`${T}{white-space:nowrap !important}`);
   }
-  for (const ps of ['before', 'after']) if (r[ps]) CSS.push(pseudoCss(`#${e.id}>.text-output::${ps}`, r[ps]));
-  if (r.before || r.after) CSS.push(`#${e.id}>.text-output{position:relative}`);
+  for (const ps of ['before', 'after']) if (r[ps]) CSS.push(pseudoCss(`#${e.id}>:is(.text-output,.c${e.id})::${ps}`, r[ps]));
+  if (r.before || r.after) CSS.push(`#${e.id}>:is(.text-output,.c${e.id}){position:relative}`);
   // SVG icon at the start / at the end
   const ic = iconOf(r);
   if (ic && typeof ic === 'object') textIcon(e, r, ic, T);
@@ -452,12 +456,17 @@ function faqEl(group) {
   const o = e.extra.faqCustomOptions.value;
   o.openIcon = { color: s0.cs.color, fontFamily: 'Font Awesome 5 Free', name: 'caret-right', unicode: 'f0da' };
   o.closeIcon = { color: s0.cs.color, fontFamily: 'Font Awesome 5 Free', name: 'caret-down', unicode: 'f0d7' };
-  o.iconPosition = 'left'; o.lineHeight = String(lhRatio(a0.cs)); o.firstItemOpen = false;
+  o.iconPosition = 'left'; o.expandAll = !(d0.attrs && d0.attrs.name); /* <details name="…">: one open at a time */ o.lineHeight = String(lhRatio(a0.cs)); o.firstItemOpen = !!(d0.attrs && d0.attrs.open !== undefined); // <details open> on the site
   // each question in its own box, like the site's <details>: border, radius, padding, space between them
-  const p = pad(d0.cs), gap = Math.max(n(d0.cs.marginBottom), n(group[1]?.cs.marginTop || 0));
+  const p = pad(d0.cs), g1 = group[1];
+  // space between two questions: measured on the site (margins + the parent's flex/grid gap), else the margins
+  const gap = g1 && d0.box && g1.box ? Math.max(0, g1.box[1] - (d0.box[1] + d0.box[3])) : Math.max(n(d0.cs.marginBottom), n(g1?.cs.marginTop || 0));
   const box = 'border:' + borderPx(n(d0.cs.borderTopWidth)) + 'px ' + (d0.cs.borderTopStyle || 'solid') + ' ' + bc + ';border-radius:' + (d0.cs.borderTopLeftRadius || '0px') + ';background:' + bg + ';overflow:hidden';
   CSS.push('#' + e.id + ' .hl-faq-child{' + box + ';margin:0 0 ' + r2(gap) + 'px}#' + e.id + ' .hl-faq-child:last-child{margin-bottom:0}'
     + '#' + e.id + ' .hl-faq-child-heading{padding:' + p.t + 'px ' + p.r + 'px ' + p.b + 'px ' + p.l + 'px;background:' + bg + '}'
+    + '#' + e.id + ' .hl-faq-child-heading h4,#' + e.id + ' .hl-faq-child-heading-text{line-height:' + (s0.cs.lineHeight === 'normal' ? 'normal' : r2(n(s0.cs.lineHeight)) + 'px') + ';margin:0' + (s0.cs.letterSpacing && s0.cs.letterSpacing !== 'normal' ? ';letter-spacing:' + s0.cs.letterSpacing : '') + '}'
+    + '#' + e.id + ' .hl-faq-child-heading.active{padding-bottom:0}' // open: the answer follows the question directly, like <details open>
+    + (s0.cs.display && s0.cs.display !== 'list-item' ? '#' + e.id + ' .hl-faq-child-heading-icon{display:none}' : '') // no disclosure triangle on the site
     + '#' + e.id + ' .hl-faq-child-panel{padding:0 ' + p.r + 'px ' + p.b + 'px ' + p.l + 'px}'
     + '#' + e.id + ' .hl-faq-child-panel p{margin:' + r2(n(a0.cs.marginTop)) + 'px 0 0}');
   return e;
@@ -488,7 +497,7 @@ function listEl(r) {
   lis.forEach((li, i) => { for (const v of ['d', 'm']) { const lr = rec(v, li.k); if (lr && !visible(lr)) (v === 'd' ? CSS : CSSM).push(hideRule(v, `${L}:nth-child(${i + 1})`)); } });
   // list layout (grid, flex) copied as is, desktop then mobile
   const lay = (rr) => { const x = rr.cs, o = [`display:${x.display}`, 'margin:0', 'padding:0', 'list-style:none']; for (const p of ['flexDirection', 'flexWrap', 'justifyContent', 'alignItems', 'rowGap', 'columnGap', 'gridTemplateColumns', 'gridAutoFlow']) if (x[p]) o.push(`${kebab(p)}:${p === 'gridTemplateColumns' ? fluidTracks(rr) : /Gap$/.test(p) && x[p] !== 'normal' ? (fluidOf(r.k, (y) => n(y.cs[p])) || ZERO)[rr === r ? 'd' : 'm'] : x[p]}`); return o.join(';'); };
-  CSS.push(`#${e.id}>.text-output{padding:0 !important}${U}{${lay(r)}}`);
+  CSS.push(`#${e.id}>:is(.text-output,.c${e.id}){padding:0 !important}${U}{${lay(r)}}`);
   if (mr) mob(`${U}{${lay(mr)}}`);
   const liCss = (li, v = 'd') => { const x = li.cs, o = [`display:${x.display === 'list-item' ? 'block' : x.display}`, 'margin:0', `font-size:${fluidFont(li)[v]} !important`, `line-height:${lhRatio(x)}`, 'position:relative']; for (const p of ['flexDirection', 'alignItems', 'justifyContent', 'columnGap', 'rowGap']) if (x[p]) o.push(`${kebab(p)}:${x[p]}`); const p = pad(x); o.push(`padding:${p.t}px ${p.r}px ${p.b}px ${p.l}px`); o.push(...visualCss(x)); return o.join(';'); };
   CSS.push(`${L}{${liCss(li0)}}${L}::before{display:none !important}`);
@@ -573,6 +582,8 @@ function action(r) {
   // data-commande opens the site's <dialog id="commande">; data-faq="<id>" opens <dialog id="<id>">
   if (r.attrs['data-commande'] !== undefined) return { action: 'openPopup', popupId: POPUP('commande') };
   if (r.attrs['data-faq']) return { action: 'openPopup', popupId: POPUP(r.attrs['data-faq']) };
+  // config "links": {"#commencer": "next-step"} → the funnel's next step (the order page)
+  if (r.attrs.href && linkFix(r.attrs.href) === 'next-step') return { action: 'go-to-next-funnel-step' };
   if (r.attrs.href) { const u = linkFix(r.attrs.href); if (u === '#' || deadLink(u)) return { action: 'none' }; if (u.startsWith('#')) return { action: 'scroll-to-element', target: u.slice(1) }; if (u.startsWith('tel:')) return { action: 'click-to-call', tel: u.slice(4) }; if (u.startsWith('mailto:')) return { action: 'click-to-mail', mail: u.slice(7) }; return { action: 'url', url: absUrl(u) }; }
   return { action: 'none' };
 }
@@ -635,11 +646,12 @@ function overlayButton(r, colId) {
   e.extra.text = { value: textOf(r).replace(/\s+/g, ' ').trim().slice(0, 120) };
   const a = action(r);
   e.extra.action = { value: a.action }; if (a.action === 'go-to-next-funnel-step') e.extra.saleAction = { value: 'go-to-next-funnel-step' }; e.extra.popupId = { value: a.popupId || '' };
-  if (a.action === 'url') e.extra.visitWebsite = { value: { url: a.url, newTab: false } };
+  if (a.action === 'url') e.extra.visitWebsite = { value: { url: a.url, newTab: r.attrs.target === '_blank' } };
   if (a.action === 'scroll-to-element') e.extra.scrollToElement = { value: a.target };
   if (a.action === 'click-to-call') e.extra.phoneNumber = { value: a.tel };
   if (a.action === 'click-to-mail') e.extra.emailAddress = { value: a.mail };
-  Object.assign(e.styles, { backgroundColor: { value: 'var(--transparent)' }, borderWidth: { value: '0px' }, borderStyle: { value: 'none' }, paddingTop: G.px(0), paddingBottom: G.px(0), paddingLeft: G.px(0), paddingRight: G.px(0) });
+  // transparent in its own settings too (the GHL editor does not apply all the Custom CSS: its label would show over the card)
+  Object.assign(e.styles, { color: { value: 'var(--transparent)' }, secondaryColor: { value: 'var(--transparent)' }, iconColor: { value: 'var(--transparent)' }, textShadow: { value: 'none' }, boxShadow: { value: 'none' }, backgroundColor: { value: 'var(--transparent)' }, borderWidth: { value: '0px' }, borderStyle: { value: 'none' }, paddingTop: G.px(0), paddingBottom: G.px(0), paddingLeft: G.px(0), paddingRight: G.px(0) });
   CSS.push(`#${colId}{position:relative}#${e.id}{position:absolute !important;inset:0;z-index:5;margin:0 !important}#${e.id}_btn{width:100%;height:100%;opacity:0;cursor:pointer}`);
   return e;
 }
@@ -816,6 +828,7 @@ function fillColumn(col, r, opts = {}) {
     if (c.tag === 'svg') { const e = svgEl(c); MAP[c.k] = e.id; push(e, c.k, 'svg'); return; }
     if (c.attrs.role === 'img' && c.kids.some((x) => x.el)) { const e = capturedImage(c); if (e) { MAP[c.k] = e.id; push(e, c.k, 'image'); } return; }
     if (c.tag === 'img') { const e = imageEl(c); MAP[c.k] = e.id; push(e, c.k, 'image'); return; }
+    if (c.attrs['data-ghl-form']) { const e = formEl(c); MAP[c.k] = e.id; push(e, c.k, 'form'); return; }
     if (c.tag === 'iframe' || (c.kids.length === 1 && rec('d', c.kids[0].el || '')?.tag === 'iframe')) { const e = codeEl(c); MAP[c.k] = e.id; push(e, c.k, 'code'); return; }
     if (c.attrs['data-fermer'] !== undefined) return; // a popup's close cross: GHL's native cross replaces it
     if (isButton(c)) { const e = buttonEl(c); MAP[c.k] = e.id; push(e, c.k, 'button'); return; }
@@ -838,14 +851,17 @@ function fillColumn(col, r, opts = {}) {
     push(row, r.k, 'row', (v) => contentBox(rec(v, r.k)));
   } else visit(r);
   col.child = items.map((i) => i.id);
-  // absolute elements with content (tags, badges): placed absolutely in the column
+  // absolute elements with content (tags, badges): placed absolutely in the column, from the nearer edge
+  // (top or bottom: a tail under a bubble stays glued to the bubble's bottom when GHL's height differs)
   for (const a of absKids(r, 'd')) {
     if (!textOf(a).trim() && !svgKids(a).length) continue; // decoration: handled by decorations()
     if (a.attrs['data-fermer'] !== undefined) continue;
-    const e = isButton(a) ? buttonEl(a) : isText(a) ? textEl(a) : iconBox(a) ? svgEl(svgKids(a)[0], a) : null;
+    // an illustration laid over others (layers of a split picture): a captured image, placed like the rest
+    const shot = a.attrs.role === 'img' && a.kids.some((x) => x.el);
+    const e = shot ? capturedImage(a, { abs: true }) : isButton(a) ? buttonEl(a) : isText(a) ? textEl(a) : iconBox(a) ? svgEl(svgKids(a)[0], a) : null;
     if (!e) { notes.push(`Absolute element not converted: ${a.tag}.${a.cls}`); continue; }
     MAP[a.k] = e.id; col.child.push(e.id); ALL.push(e);
-    for (const v of ['d', 'm']) { const ar = rec(v, a.k), rr = rec(v, r.k); if (!visible(ar) || !rr) continue; const ab = B(ar), rb = B(rr); const cx = Math.abs(ab.x + ab.w / 2 - (rb.x + rb.w / 2)) < 2; const oneLine = singleLine(ar); (v === 'd' ? CSS : CSSM).push(`${oneLine ? `#${e.id} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important}` : ''}#${e.id}{position:absolute !important;${cx ? 'left:50%;transform:translateX(-50%)' : `left:${r2((ab.x - rb.x) / rb.w * 100)}%`};top:${r2(ab.y - rb.y)}px;width:${oneLine ? 'max-content' : r2(ab.w + 1) + 'px'};max-width:none !important;margin:0 !important;z-index:${ar.cs.zIndex && ar.cs.zIndex !== 'auto' ? ar.cs.zIndex : 2}}`); }
+    for (const v of ['d', 'm']) { const ar = rec(v, a.k), rr = rec(v, r.k); if (!visible(ar) || !rr) continue; const ab = B(ar), rb = B(rr); const cx = Math.abs(ab.x + ab.w / 2 - (rb.x + rb.w / 2)) < 2; const oneLine = !shot && singleLine(ar); (v === 'd' ? CSS : CSSM).push(`${oneLine ? `#${e.id} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important}` : ''}#${e.id}{position:absolute !important;${cx ? 'left:50%;transform:translateX(-50%)' : `left:${r2((ab.x - rb.x) / rb.w * 100)}%`};${ab.y + ab.h / 2 > rb.y + rb.h / 2 ? `bottom:${r2(rb.y + rb.h - (ab.y + ab.h))}px;top:auto` : `top:${r2(ab.y - rb.y)}px`};width:${oneLine ? 'max-content' : r2(ab.w + (shot ? 0 : 1)) + 'px'};max-width:none !important;margin:0 !important;z-index:${ar.cs.zIndex && ar.cs.zIndex !== 'auto' ? ar.cs.zIndex : 2}}${shot ? `#${e.id} img{width:100% !important;height:auto !important;aspect-ratio:${r2(ab.w)}/${r2(ab.h)}}` : ''}`); }
     CSS.push(`#${col.id}{position:relative}`);
   }
   // clickable card: content + covering button
@@ -950,9 +966,11 @@ const stretched = (rr, v) => {
 /** minimum height: the one the site declares, or — for a box taller than its content that nothing stretches
  *  (fixed height) — its height, fluid from phone to computer. Otherwise none: the content gives the height. */
 function fluidMin(k) {
-  const get = (rr, v) => (siteMin(rr) || (tallerThanContent(rr, v) && !stretched(rr, v) && (flowKids(rr, v).length || photoOnly(rr, v) || emptyBox(rr)) ? r2(B(rr).h) : 0));
+  const get = (rr, v) => (siteMin(rr) || (tallerThanContent(rr, v) && !stretched(rr, v) && (flowKids(rr, v).length || photoOnly(rr, v) || emptyBox(rr) || layered(rr, v)) ? r2(B(rr).h) : 0));
   return fluidOf(k, get) || ZERO;
 }
+// a scene of layers (only absolutely placed content: a split illustration): nothing in the flow gives it a height
+const layered = (rr, v) => !flowKids(rr, v).length && absKids(rr, v).length > 0;
 // a box that holds nothing (a 1 px rule, a coloured block): its height is the site's
 const emptyBox = (rr) => !rr.kids.some((c) => c.el || (c.text && c.text.trim()));
 /** visuals, padding, height of a site box applied to a GHL column (desktop + mobile) */
@@ -1210,7 +1228,7 @@ function cssSelector(k) {
   if (k.startsWith('#')) { const [id, ...p] = k.split('.'); return [id, ...p.map((i) => `:nth-child(${+i + 1})`)].join(' > '); }
   return ['body', ...k.split('.').slice(1).map((i) => `:nth-child(${+i + 1})`)].join(' > ');
 }
-function capturedImage(r) {
+function capturedImage(r, opt = {}) {
   const key = 'native/capture-' + r.k.replace(/[^\w]/g, '_') + '.png';
   illustrations[key] = { selector: cssSelector(r.k), k: r.k };
   const url = (cfg.images || {})[key];
@@ -1218,7 +1236,8 @@ function capturedImage(r) {
   const b = B(r), mr = rec('m', r.k);
   const e = G.image(P, url || 'https://stcdn.leadconnectorhq.com/funnel/img/video.png', { alt: r.attrs['aria-label'] || '', height: b.h, width: b.w, fit: 'fill' });
   CSS.push(`#${e.id} img{${['borderTopLeftRadius'].map(() => r.cs.borderTopLeftRadius ? `border-radius:${r.cs.borderTopLeftRadius} ${r.cs.borderTopRightRadius} ${r.cs.borderBottomRightRadius} ${r.cs.borderBottomLeftRadius}` : '').join('')};${r.cs.boxShadow ? 'box-shadow:' + r.cs.boxShadow : ''}}`);
-  if (mr && visible(mr)) mob(`#${e.id}{width:${r2(B(mr).w)}px}#${e.id} img{height:${r2(B(mr).h)}px !important}`);
+  // phone: the illustration keeps its proportions (a fixed height with a fluid width stretches it)
+  if (mr && visible(mr) && !opt.abs) mob(`#${e.id}{width:100% !important;max-width:${r2(B(mr).w)}px !important;margin-left:auto !important;margin-right:auto !important}#${e.id} img{width:100% !important;height:auto !important;aspect-ratio:${r2(B(mr).w)}/${r2(B(mr).h)}}`);
   return e;
 }
 const inForm = (r) => { for (let x = r; x; x = x.p && rec('d', x.p)) if (x.tag === 'form') return true; return false; };
@@ -1259,6 +1278,20 @@ function controlEl(r) {
   e.extra.customCode = { value: '<style>' + (decl ? '#' + e.id + '{' + decl + '}' : '') + css + '#' + e.id + ' :is(input,select,textarea){margin:0 !important' + (/^inline/.test(r.cs.display || 'inline') ? ';display:block' : '') + '}</style>' + html };
   CSS.push('#' + e.id + '{' + visualCss(r.cs).join(';') + '}');
   notes.push('Custom Code (no native block can hold a form control): ' + r.tag + (a.type ? '[' + a.type + ']' : '') + (a.id ? ' #' + a.id : '') + '.');
+  return e;
+}
+// <div data-ghl-form="<form id>"> on the site (give it the form's height): GHL's native Form block showing that form
+// of THIS sub-account. Preferred over an iframe of the form: iOS Safari lays a framed form out wider than the
+// window (the form is cut on iPhone). Its look: config "formCss" (GHL styles its forms by id with !important).
+const nativeForms = [];
+function formEl(r) {
+  const id = String(r.attrs['data-ghl-form']).trim();
+  const e = P.make('form', 'form');
+  e.extra.formId = { value: id };
+  e.extra.customClass = { value: ['dtg-form'] };
+  e.styles.paddingLeft = G.px(0); e.styles.paddingRight = G.px(0);
+  nativeForms.push({ el: e.id, form: id });
+  if (!nativeForms.slice(0, -1).some((x) => x.form === id)) notes.push(`Native form ${id} (data-ghl-form): it must be a form of this sub-account (form ids differ between sub-accounts; "clone" maps them).`);
   return e;
 }
 function codeEl(r) {
@@ -1491,6 +1524,17 @@ if (!fontsInMedia && fontFaces.length) notes.push('Site fonts not in the Media l
 // element visible on desktop and hidden on phones on the site (e.g. a nav bar button):
 // hidden in GHL too, whatever path created it (row cell, column, block)
 for (const [k, id] of Object.entries(MAP)) { const d = VD.tree[k], m = VM.tree[k]; if (d && m && visible(d) && !visible(m)) CSSM.push(hideRule('m', `#${id}`)); }
+// config "hug": names (data-pencil-name / id / first class) of boxes that must hug their content (a speech bubble
+// around a word) instead of keeping the px width measured on the site — fonts render a little differently elsewhere
+if (Array.isArray(cfg.hug) && cfg.hug.length) for (const [k, id] of Object.entries(MAP)) {
+  for (const [v, T] of [['d', VD.tree], ['m', VM.tree]]) {
+    const r = T[k]; if (!r || !visible(r)) continue;
+    const names = [r.attrs && r.attrs['data-pencil-name'], r.attrs && r.attrs.id, (r.cls || '').split(' ')[0]].filter(Boolean);
+    if (!names.some((x) => cfg.hug.includes(x))) continue;
+    const bw = B(r).w, q = pad(r.cs), iw = bw - q.l - q.r - 2 * n(r.cs.borderLeftWidth); // floor of 90 %: the GHL editor measures max-content as ~0
+    (v === 'd' ? CSS : CSSM).push(`#${id}{width:max-content !important;min-width:${r2(bw * 0.9)}px !important;max-width:none !important;flex:0 0 auto !important}#${id} > .inner,#${id} > .inner > *{width:max-content !important;min-width:${r2(iw * 0.9)}px !important;max-width:none !important}#${id} :is(h1,h2,h3,h4,h5,h6,p){white-space:nowrap !important;min-width:${r2(iw * 0.9)}px}`);
+  }
+}
 const body = G.pageBody(P, { fonts: { headline: headingFamily, content: bodyFamily }, colors: [], textColor: VD.tree.b.cs.color, background: VD.background });
 const g = body.pageData.general.general;
 if (fontsInMedia) { g.fontsToLoad = []; g.fontsToLoadForPreview = []; body.pageData.fontsForPreview = []; }
@@ -1510,6 +1554,9 @@ g.pageStyles = [
     // screen exactly — without it the page is laid out at the screen width and shrinks, leaving a strip on the right)
     // wider than the design: full-width backgrounds, content centred on the design width
     o.push(`@media (min-width:${DW + 1}px){${P.sections.map((x) => `#${x.id}>.inner`).join(',')}{max-width:${DW}px !important;margin-left:auto !important;margin-right:auto !important}}`); return o; })()] : []),
+  // phone design drawn at one width (config "mobileDesignWidth", e.g. 390): on every phone the page is that
+  // design scaled to the screen (4 px steps), so what is centred at 390 stays centred at 360, 430…
+  ...(cfg.mobileDesignWidth ? ['/* Scaling of the phone design: the page is the phone mockup, zoomed to the screen width (1 px steps; later min-width rules win) */', ...(() => { const MW = cfg.mobileDesignWidth, o = [`@media (max-width:${BP}.98px){body{width:${MW}px !important;min-width:0 !important}html{overflow-x:hidden}}`]; for (let w = 300; w <= BP; w++) o.push(`@media (min-width:${w}px) and (max-width:${BP}.98px){body{zoom:${+(w / MW).toFixed(4)}}}`); return o; })()] : []),
 ].join('\n');
 body.pageData.popupsList = popups;
 body.pageData.popups = popups[0] ? popups[0].elements : body.pageData.popups;
@@ -1585,6 +1632,53 @@ if (ported.length) {
   g.pageStyles += '\n/* Rules of the states the site scripts switch on (ported) */\n' + ported.flatMap((p) => p.css).join('\n');
   notes.push(ported.length + ' site script(s) carried over in one Custom Code block at the end of the page (they drive native blocks: ids rewritten).');
 }
+// page-specific additions, config "extras": { "css": "file.css", "js": "file.js" } (paths relative to the config).
+// "@@siteId" in them = the GHL id of the element that has id="siteId" on the site (any view). The CSS goes to the
+// Custom CSS, the script to one Custom Code block at the end of the page. For behaviour GHL blocks don't have
+// (animations, sticky columns, measured heights) without touching the native blocks themselves.
+if (cfg.extras) {
+  const ids = {};
+  for (const T of [VD.tree, VM.tree]) for (const r of Object.values(T)) if (r.attrs?.id && MAP[r.k] && !ids[r.attrs.id]) ids[r.attrs.id] = MAP[r.k];
+  const missing = new Set();
+  const sub = (t) => t.replace(/@@([\w-]+)/g, (all, id) => { if (ids[id]) return ids[id]; missing.add(id); return 'missing-' + id; });
+  const rd = (f) => (f ? sub(fs.readFileSync(path.resolve(path.dirname(path.resolve(cfgPath)), f), 'utf8')) : '');
+  const css = rd(cfg.extras.css), js = rd(cfg.extras.js);
+  if (css) g.pageStyles += '\n/* Extras (config "extras") */\n' + css;
+  if (js) {
+    const last = P.sections[P.sections.length - 1];
+    const rowE = last.elements.find((x) => x.id === last.metaData.child[0]);
+    const colE = rowE && last.elements.find((x) => x.id === rowE.child[0]);
+    const e = P.make('custom-code', 'extras');
+    e.extra.customCode = { value: '<script>' + js + '</script>' };
+    if (colE) { colE.child.push(e.id); last.elements.push(e); }
+  }
+  if (missing.size) notes.push('Extras: no GHL block for the site id(s) ' + [...missing].join(', ') + ' (element merged or not converted).');
+}
+// config "popups": { "mobile": "sheet", "close": "round", "radius": 16 } — how the native popups look:
+//   mobile "sheet": on phones the popup rises from the bottom, full width (GHL centres it with translateX(-50%):
+//   reset, or it lands half off-screen; the animation uses "translate", which does not fight that transform);
+//   close "round": GHL's close cross drawn as a round button (its own icon is a grey image); radius: corners (px).
+if (cfg.popups && popups.length) {
+  const o = cfg.popups === true ? { mobile: 'sheet', close: 'round' } : cfg.popups;
+  const add = [];
+  if (o.radius !== undefined) add.push(`.popup-body.hl_main_popup.hl_main_popup{border-radius:${+o.radius}px !important}`);
+  if (o.close === 'round') add.push('.popup-body .closeLPModal{width:32px !important;height:32px !important;border-radius:999px !important;background:color-mix(in srgb,currentColor 7%,transparent) !important;display:flex !important;align-items:center;justify-content:center;cursor:pointer}',
+    '.popup-body .closeLPModal:hover{background:color-mix(in srgb,currentColor 12%,transparent) !important}',
+    '.popup-body .closeLPModal img{display:none !important}',
+    '.popup-body .closeLPModal::after{content:"×";font:300 24px/1 system-ui,sans-serif}');
+  if (o.mobile === 'sheet') add.push(`@media (max-width:${BP}.98px){#overlay .popup-body.hl_main_popup{position:fixed !important;left:0 !important;right:0 !important;bottom:0 !important;top:auto !important;margin:0 !important;width:100% !important;max-width:100% !important;border-radius:${o.radius ?? 16}px ${o.radius ?? 16}px 0 0 !important;max-height:92vh;overflow-y:auto;transform:none !important;padding-bottom:env(safe-area-inset-bottom);animation:dtg-sheet-up .3s cubic-bezier(.2,.8,.2,1)}}`,
+    '@keyframes dtg-sheet-up{from{translate:0 100%}to{translate:0 0}}', '@media (prefers-reduced-motion:reduce){#overlay .popup-body.hl_main_popup{animation:none}}');
+  g.pageStyles += '\n/* Popups (config "popups") */\n' + add.join('\n');
+}
+// config "formCss": "file.css" — the look of the native forms (data-ghl-form). GHL styles a form with rules like
+// ".form-<slug> #_builder-form .form-builder--item input[type=text][class=form-control]{… !important}": a plain
+// selector loses even with !important. "@form" in the file becomes a prefix that outranks them
+// (":is(#<block id> .dtg-form) #_builder-form"), e.g. "@form input.form-control{border-radius:10px !important}".
+if (cfg.formCss) {
+  const t = fs.readFileSync(path.resolve(path.dirname(path.resolve(cfgPath)), cfg.formCss), 'utf8');
+  if (!nativeForms.length) notes.push('"formCss" is set but the page has no native form (data-ghl-form).');
+  else g.pageStyles += '\n/* Native forms (config "formCss") */\n' + t.replace(/@form\b/g, ':is(' + nativeForms.map((x) => '#' + x.el + ' .dtg-form').join(',') + ') #_builder-form');
+}
 // scroll effects asked in the config (CSS + JS, not GHL's built-in animations): lib/effects.mjs
 if (cfg.effects) {
   const fx = effectsCode(cfg.effects === true ? {} : cfg.effects);
@@ -1599,6 +1693,44 @@ if (cfg.effects) {
 }
 if (dropped.length) notes.push(dropped.length + ' site script(s) not copied (they reach elements that have no GHL block): ' + dropped.map((t) => '"' + t.replace(/\s+/g, ' ') + '…"').join(', '));
 
+// GHL editor: its mobile mode is a 390 px wide canvas (.previewer) in a wide window, so @media rules see the
+// window — the desktop-only rules (hide the phone version…) applied and the phone rules did not: blank page.
+// The canvas becomes a size container: the same rules are repeated as @container (only the editor has one),
+// and the desktop-only @media rules skip the canvas. The container is NAMED: GHL's own blocks can be containers too,
+// and an unnamed query would ask the nearest one (a 400 px column hid its own content).
+{
+  const block = (css, at) => { // [start, open brace, end] of each top-level block whose head is `at`
+    const out = []; let i = 0;
+    while ((i = css.indexOf(at, i)) !== -1) {
+      const ob = css.indexOf('{', i); let d = 0, j = ob;
+      for (; j < css.length; j++) { if (css[j] === '{') d++; else if (css[j] === '}' && --d === 0) break; }
+      out.push([i, ob, j]); i = j + 1;
+    }
+    return out;
+  };
+  const notCanvas = (inner) => { // top-level rules: each selector gets :not(.previewer *)
+    let o = '', i = 0;
+    while (i < inner.length) {
+      const ob = inner.indexOf('{', i); if (ob === -1) { o += inner.slice(i); break; }
+      const head = inner.slice(i, ob); let d = 0, j = ob;
+      for (; j < inner.length; j++) { if (inner[j] === '{') d++; else if (inner[j] === '}' && --d === 0) break; }
+      const sel = /^\s*@/.test(head) ? head : head.split(',').map((s) => { const m = s.match(/^(.*?)(::?(?:before|after|placeholder|-webkit-scrollbar)[^\s]*)?\s*$/s); return m[1].trim() && !/^\s*(body|html|:root)\b/.test(m[1]) ? m[1].trimEnd() + ':not(.previewer *)' + (m[2] || '') : s; }).join(',');
+      o += sel + inner.slice(ob, j + 1); i = j + 1;
+    }
+    return o;
+  };
+  let css = g.pageStyles; const add = [];
+  for (const at of [`@media (min-width:${BP + 1}px)`]) {
+    const bs = block(css, at); let o = '', last = 0;
+    for (const [s, ob, e] of bs) { const inner = css.slice(ob + 1, e); o += css.slice(last, s) + at + '{' + notCanvas(inner) + '}'; last = e + 1; add.push(`@container dtg-canvas (min-width:${BP + 1}px){${inner}}`); }
+    css = o + css.slice(last);
+  }
+  for (const at of [`@media (max-width:${BP}px)`, `@media (max-width:${BP}.98px)`]) for (const [, ob, e] of block(css, at)) {
+    const inner = css.slice(ob + 1, e).replace(/(^|[}\s])body\{[^}]*\}/g, '$1').replace(/html\{[^}]*\}/g, '');
+    if (inner.trim()) add.push(`@container dtg-canvas (max-width:${BP}.98px){${inner}}`);
+  }
+  g.pageStyles = css + '\n/* GHL editor (its canvas is the container; nothing here applies on the site) */\n.previewer{container:dtg-canvas / inline-size}\n' + add.join('\n');
+}
 fs.writeFileSync(path.join(W, 'body.json'), JSON.stringify(body));
 fs.writeFileSync(path.join(W, 'map.json'), JSON.stringify(MAP));
 fs.writeFileSync(path.join(W, 'native', 'captures.json'), JSON.stringify(illustrations, null, 1));

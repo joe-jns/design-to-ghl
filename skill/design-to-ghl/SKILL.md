@@ -76,7 +76,104 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
 
 - After a push, the preview can serve an old build for a few seconds: `compare` reloads until styles are applied.
 - The GHL editor is needed once per push to compile CSS; if it does not load (GHL rate limits, `429`), wait a few
-  minutes and run `push` again.
+  minutes and run `push` again. The push now **fails** when the editor Save did not run (before, the autosave's 201
+  hid it and `compare` reported 0.7 % / 2.4 % on a page in Times New Roman with no colours). A suspended agency
+  (failed payment: the app redirects to `/inactive?type=failed-payment`) is reported as such: the API still works,
+  the editor does not — tell the user, nothing to fix in the page.
+- `compare` also checks fonts: `report` counts text blocks whose font differs from the site's, and `go` stops when
+  most of them do (styles not computed). Read that line in `summary.md`, the pixel % alone does not show it.
 - When measuring on a phone width, hide the browser scrollbar (390 px, not 375 px usable) or heights look wrong.
 - A page right in the preview can be broken in the GHL **editor** (blocks with `fit-content` / `auto` width
   collapse to 0 px there): after a push, also look at the page in the editor (`/location/<id>/page-builder/<pageId>`).
+
+## More lessons (MilleAvis funnel, Dec 2026)
+
+Tool side (already in the code, use it):
+
+1. **Check the editor in both modes** after a push, not only the preview: desktop, then mobile
+   (`#pg-funnel-builder__btn--mobile`). The editor's mobile mode is a 390 px canvas (`.previewer`) inside a wide
+   window, so `@media` rules see the window. `native.mjs` makes the canvas a **named** container
+   (`.previewer{container:dtg-canvas / inline-size}`) and repeats the breakpoint rules as `@container dtg-canvas (…)`.
+   It must stay named: GHL's own blocks can be containers, and an unnamed query asks the nearest one (a 400 px
+   column hid its own content).
+2. **Changed illustration, same file name**: `upload.mjs` compares the bytes (`uploaded-hashes.json`) and sends it
+   again. Before this, GHL kept showing the old picture.
+3. **Button to the next funnel step**: config `"links": {"#commencer": "next-step"}` → action
+   `go-to-next-funnel-step` (e.g. every "Start" button → the order page).
+4. **A block the converter cannot make** (order form…): config `"postConvert": "script.mjs"` (or a list) runs after every
+   conversion with the work dir as argument; it may edit `body.json` (e.g. replace a placeholder paragraph by a native
+   block). Keep that script next to the config, not in `body.json` by hand.
+
+GHL pitfalls for custom effects (`extras` / `effects`):
+
+5. **GHL forces `animation:none !important` on rows/columns** on phones and tablets (`.--mobile #id`,
+   `@media (max-width:1024px)`). Custom animations there need `!important` and a stronger selector
+   (`.ma-on.ma-on #id{animation:… !important}`), or they silently do nothing on phones.
+6. **GHL re-renders each section when it scrolls into view** and drops classes, inline styles and children added by
+   JS. Extras JS: one `ensure()` that re-applies everything, re-run by a MutationObserver + scroll; clicks listened to
+   on `document` (capture). Find form fields by their `name` attribute, never by their placeholder (you may change
+   it yourself).
+7. **The editor gives texts no natural width**: `max-content` collapses there. Use `min-width` floors measured on the
+   design (texts, tab labels AND their columns: `.c-column:has(> .inner > #id){min-width:…}`).
+
+Payment (GHL order form):
+
+8. **Order form**: the converter does not make it. Put a placeholder paragraph in the source, replace it in
+   `postConvert` by a `one-step-order` element (`meta: "one-step-order"`, `tagName: "c-order"`, `extra.step1` texts,
+   `termsAndConditions`, `saleAction`, `customClass` for styling, `visibility` per desktop/mobile version). Products
+   belong to the **funnel step**, not the element: `POST https://backend.leadconnectorhq.com/funnels/order-form/products`
+   `{locationId, funnel, step, name, product, price, quantity:{allowMultiple:false,max:1}, bumpProduct:false}`
+   (list: `GET …/order-form/products/?locationId&funnel&step`). Create product + prices with the public API first
+   (tax ids on the product). Style it through its custom class (`.container-order-form-two-step.<class>`); hide its
+   product list / summary when drawn plan cards drive it (click its hidden radios), never `display:none` them (keep
+   them clickable). Example: `milleavis-checkout/order-form.mjs` + `extras.*`.
+9. **No phone zoom on a page with Stripe**: `"mobileDesignWidth"` scales the body with `zoom`; Safari then draws the
+   Stripe iframe wider than its box (cut on the right) and texts look 10 % too big. Leave it out on order pages: the
+   phone layout is fluid.
+   **GHL native form** (forms builder, no public API): `POST https://services.leadconnectorhq.com/forms/duplicate/<id>`
+   `{name}`, `GET /forms/<id>`, change `formData.form.fields`, `POST /forms/<id> {name, formData}`, then open it in the
+   form builder and click "Sauvegarder" (GHL regenerates its field CSS). On the page: element `meta:"form"`,
+   `tagName:"c-form"`, `extra.formId`, `extra.action:"go-to-next-funnel-step"`, `customClass`; it renders inline (page
+   CSS applies). Its field rule is `.form-<element id> #_builder-form .form-builder--item input[type=text][class=form-control]`
+   with `!important`: beat it with `.x.x #_builder-form .form-builder--item input.form-control[type][class]`.
+   Radios: click the `<label for>` (not the input); GHL clears preset choices while it mounts → retry ~30 s, stop at the
+   first trusted click of the visitor. Selected states: change colour/shadow only, never padding or border width.
+10. **In the editor, GHL draws its order form as a stub** ("Dynamic Item", $99): normal, not a defect of the page.
+
+Forms and popups (built in since Dec 2026, prefer them to a postConvert):
+
+12. **GHL form on the page or in a popup**: in the source, `<div data-ghl-form="<form id>" style="height:…">` (the
+    form's height) → a native Form block with that form, class `dtg-form`. Never an iframe of the form: iOS Safari
+    lays a framed form out wider than the window (cut on iPhone, whatever the CSS). The form must belong to the
+    target sub-account. Its look: config `"formCss": "forms.css"`, where `@form` becomes a prefix that beats GHL's
+    `!important` field rules (`@form input.form-control{border-radius:10px !important}`).
+13. **Popups**: config `"popups": {"mobile": "sheet", "close": "round", "radius": 16}` — on phones the popup rises
+    from the bottom, full width (GHL centres it with `translateX(-50%)`: reset, and animate with `translate`, or it
+    lands half off-screen); GHL's grey close image becomes a round button; corners. A `<dialog id="x">` + a button
+    `data-faq="x"` stays the way to make the popup itself.
+14. **After saving a form by API, a GET right away may return the old version**: read it again a few seconds later
+    before concluding the save failed.
+
+Copy to another sub-account (`clone`):
+
+15. `node design-to-ghl.mjs <cfg> clone --to <locationId> [--suffix ma]` creates in the target what the page uses (the
+    forms of its `data-ghl-form` / form blocks, the custom fields those forms use, the custom values its texts use —
+    matched by name when they already exist; an existing form is never overwritten), keeps old → new ids in
+    `work/clone-<locationId>/idmap.json` (one per target, shared by all pages) and writes `<cfg>-<suffix>.json` with
+    `"idMap"`. Every conversion of that config replaces the old ids; every push of it adds its funnel and page ids, and
+    the next page cloned joins the same funnel. Clone all pages of a funnel, then `go` again on the first ones so their
+    links to the later pages are replaced. Not copied: calendars, workflows, products — say so to the user.
+16. `"postConvert"` may be a list of scripts (run in order) — no more wrapper scripts that only chain two.
+
+Scripts that are not about one page (forms, custom values, workflows):
+
+17. `node design-to-ghl.mjs run <script.js> --location <id> --app <white-label url>` — no config needed. The script is
+    `async (page, ghl) => {…}`: `ghl.get('/forms/<id>')`, `ghl.post(ghl.B + '/workflow/' + ghl.loc, body, '2021-04-15')`
+    return `{status, ok, data}` with the browser's session (`ghl.session()` gives userId / companyId). No token
+    boilerplate to copy. A syntax error is reported with its file, line and caret.
+
+Measuring:
+
+18. **"Different pixels %" lies when a block changes height**: everything below shifts and counts as different.
+    Before reporting a high %, realign band by band (find the best vertical offset per 50–100 px band) and say both
+    numbers; a deliberate change (a longer text, a tab spacing the user asked for) is not a defect.

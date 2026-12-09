@@ -8,6 +8,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, fail, appUrl, isCodeMode, previewUrl, serverMounts, localSource, pageType, SERVER, FIGMA_SITE, DEFAULT_APP_URL } from './lib/config.mjs';
 import { startServer, servedDir, PORT } from './serve.mjs';
+import vm from 'node:vm';
+import { sessionCode } from './lib/guard.mjs';
+import { cloneCode, needsOf, mapFile, mergeMap, remapBody, recordPushed } from './lib/clone.mjs';
 
 const USAGE = `design-to-ghl — turn a website (URL or local HTML) or a Figma frame into a GoHighLevel page
 made of native GHL blocks ("native" mode) or of the site's own code in Custom HTML blocks ("code" mode).
@@ -47,8 +50,16 @@ Usage: node design-to-ghl.mjs <config.json> <step> [options]
   cycle                     (native) push + compare in one script → cycle.js
   retouch read|edit-diff|send|diff
                             targeted edit of the live page without overwriting manual GHL edits (see retouch.mjs)
+  clone --to <locationId> [--suffix <name>] [--overwrite]
+                            copy this page to another sub-account: creates there the forms, custom fields and
+                            custom values it uses (matched by name), keeps old id → new id in
+                            work/clone-<locationId>/idmap.json and writes <config>-<suffix>.json ("idMap") → go
   run <script.js>           run a browser script standalone: Playwright, persistent profile
-                            ~/.design-to-ghl/profile (log into GHL once in the window it opens)
+                            ~/.design-to-ghl/profile (log into GHL once in the window it opens).
+                            The script is async (page, ghl) => {…}: ghl.get/post/put/del(url, data, version) call
+                            the GHL API with the session (see ghlHelper)
+  (no config) run <script.js> [--location <id>] [--app <url>]
+                            same, for a script that is not about one page (env DTG_LOCATION / DTG_APP_URL)
 
 Browser steps print the script they generate. Run it either with
   node design-to-ghl.mjs <cfg> run <script.js>
@@ -60,8 +71,20 @@ Env: DTG_HEADLESS=1 (no window; the GHL login must already be in the profile), D
 
 const TOOL = path.dirname(fileURLToPath(import.meta.url));
 const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-const [cfgArg, step, ...rest] = process.argv.slice(2);
+let [cfgArg, step, ...rest] = process.argv.slice(2);
 if (!cfgArg || !step || cfgArg === '--help' || cfgArg === '-h') { console.log(USAGE); process.exit(cfgArg && !step ? 1 : 0); }
+// "run <script.js>" with no config (a script that is not about one page: forms, custom values, workflows…):
+// a scratch config ~/.design-to-ghl/_run.json from --location / --app (or env DTG_LOCATION / DTG_APP_URL)
+if (cfgArg === 'run') {
+  const args = [step, ...rest];
+  const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
+  const loc = opt('--location') || process.env.DTG_LOCATION || '';
+  const app = opt('--app') || process.env.DTG_APP_URL || DEFAULT_APP_URL;
+  const f = path.join(os.homedir(), '.design-to-ghl', '_run.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ locationId: loc, appUrl: app }, null, 2));
+  cfgArg = f; step = 'run'; rest = args;
+}
 
 // ——— init: config wizard (before loading, the file may not exist yet) ———
 if (step === 'init') { await init(path.resolve(cfgArg)); process.exit(0); }
@@ -99,7 +122,20 @@ function capture(cfg) {
   if (isCodeMode(cfg)) { node('capture-code.mjs'); return rel('capture-code.js'); }
   node('capture-native.mjs'); return rel('capture-native.js');
 }
-const convert = (cfg) => node(isCodeMode(cfg) ? 'build-code.mjs' : 'native.mjs');
+// config "postConvert": a script of the site's own (path relative to the config), or a list of them run in order,
+// after every conversion with <work dir> as argument — it may edit body.json (e.g. put a native block the
+// converter cannot make, an order form). Then config "idMap" (a cloned page, see lib/clone.mjs): every id of the
+// source sub-account in body.json is replaced by its twin in this one.
+const convert = (cfg) => {
+  node(isCodeMode(cfg) ? 'build-code.mjs' : 'native.mjs');
+  const base = path.dirname(path.resolve(cfgPath));
+  for (const p of [].concat(cfg.postConvert || [])) exec(process.execPath, [path.resolve(base, p), rel('.')]);
+  if (cfg.idMap) {
+    const f = path.resolve(base, cfg.idMap);
+    if (!fs.existsSync(f)) fail(`config "idMap": ${f} not found (written by the "clone" step)`);
+    console.log(`idMap: ${remapBody(W, f)} id(s) of the source sub-account replaced`);
+  }
+};
 function illustrations() { node('capture-illustrations.mjs'); return rel('capture-illustrations.js'); }
 function hasIllustrations() {
   const list = readJson(path.join('native', 'captures.json'));
@@ -124,12 +160,44 @@ function saveIds(funnelId, pageId) {
   cfg.funnelId = funnelId; cfg.pageId = pageId;
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
   console.log('config updated:', funnelId, pageId);
+  recordPushed(cfg, funnelId, pageId);
+}
+
+// ——— clone: this page to another sub-account (lib/clone.mjs) ———
+async function clone(args) {
+  const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
+  const to = opt('--to');
+  if (!to) fail('usage: clone --to <locationId> [--suffix <name>]   (the target sub-account id)');
+  const cfg = readCfg();
+  if (to === cfg.locationId) fail('--to is this page\'s own sub-account');
+  if (!fs.existsSync(rel('body.json'))) fail('no conversion yet: run "convert" (or "go") on this config first');
+  const suffix = opt('--suffix') || 'copy';
+  const out = cfgPath.replace(/\.json$/i, '') + '-' + suffix + '.json';
+  if (fs.existsSync(out) && !args.includes('--overwrite')) fail(`${out} exists — pass --overwrite to write it again`);
+  const needs = needsOf(W), file = mapFile(to);
+  const known = (() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } })();
+  console.log(`page uses: ${needs.forms.length} native form(s), ${needs.values.length} custom value(s)`);
+  const script = rel('clone.js');
+  fs.writeFileSync(script, `async (page) => {${sessionCode(cfg, 'dashboard')}${cloneCode(to, needs, known)}\n}`);
+  const r = await runScript(script);
+  await closeBrowser();
+  if (problem(r)) fail(problem(r));
+  mergeMap(file, r.map);
+  for (const l of r.log) console.log('- ' + l);
+  // the new config: same source and options, target sub-account, ids filled by the first push
+  const n = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  const funnelTwin = (JSON.parse(fs.readFileSync(file, 'utf8')))[cfg.funnelId];
+  Object.assign(n, { locationId: to, funnelId: funnelTwin || '', pageId: '', idMap: path.relative(path.dirname(out), file).split(path.sep).join('/'), cloneOf: { locationId: cfg.locationId, funnelId: cfg.funnelId || '', pageId: cfg.pageId || '' } });
+  fs.writeFileSync(out, JSON.stringify(n, null, 2) + '\n');
+  console.log(`\nwritten: ${out}${funnelTwin ? ` (same funnel as the pages already cloned: ${funnelTwin})` : ' (a new funnel/website is created by its first push)'}`);
+  console.log(`next: node design-to-ghl.mjs ${path.relative(process.cwd(), out)} go`);
+  console.log('Not copied: calendars, workflows, products, payment settings. Clone every page of the funnel, then run "go" again on the first ones: links to the other pages are replaced once those exist.');
 }
 
 // ——— report + summary.md ———
 function report(cfg) {
   const px = {};
-  let blockDiffs = null;
+  let blockDiffs = null, fonts = null;
   if (isCodeMode(cfg)) {
     const b = rel('behaviours.json');
     if (fs.existsSync(b)) console.log(fs.readFileSync(b, 'utf8'));
@@ -138,14 +206,18 @@ function report(cfg) {
     if (!fs.existsSync(rel('native/ghl-boxes.json'))) fail('no measure of the GHL preview yet: run "compare" (and its script) first');
     const out = exec(process.execPath, [path.join(TOOL, 'compare-native.mjs'), cfgPath, '--report'], { capture: true });
     blockDiffs = Object.fromEntries([...out.matchAll(/=== (desktop|mobile): (\d+) difference\(s\) > 2 px over (\d+) blocks/g)].map((m) => [m[1], `${m[2]} / ${m[3]}`]));
+    fonts = Object.fromEntries([...out.matchAll(/=== (desktop|mobile) fonts: (\d+) \/ (\d+)/g)].map((m) => [m[1], [+m[2], +m[3]]]));
     for (const t of ['desktop', 'mobile']) { console.log('\n— pixels ' + t); px[t] = pixels(W, `native/site-${t}.png`, `ghl-${t}.png`, `diff-${t}.png`); }
   }
-  const text = summary(cfg, px, blockDiffs);
+  const text = summary(cfg, px, blockDiffs, fonts);
   fs.writeFileSync(rel('summary.md'), text);
   console.log('\n' + text + '\n(written to ' + rel('summary.md') + ')');
+  return { px, blockDiffs, fonts };
 }
+/** Most text blocks in another font than the site: the styles GHL computes at the editor Save are missing. */
+const fontsBroken = (fonts) => Object.entries(fonts || {}).filter(([, [bad, all]]) => all >= 3 && bad / all > 0.3).map(([v, [bad, all]]) => `${v} ${bad}/${all}`);
 
-function summary(cfg, px, blockDiffs) {
+function summary(cfg, px, blockDiffs, fonts = null) {
   const L = [];
   const plain = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   L.push(`# ${cfg.site || 'Site'} — ${cfg.page || 'page'}`, '');
@@ -173,6 +245,7 @@ function summary(cfg, px, blockDiffs) {
   L.push(`| different pixels | ${pct(px.desktop)} | ${pct(px.mobile)} |`);
   L.push(`| height site / GHL | ${h.desktop.map((v) => v ?? '—').join(' / ')} | ${h.mobile.map((v) => v ?? '—').join(' / ')} |`);
   if (blockDiffs) L.push(`| blocks off by > 2 px | ${blockDiffs.desktop ?? '—'} | ${blockDiffs.mobile ?? '—'} |`);
+  if (fonts && (fonts.desktop || fonts.mobile)) L.push(`| text blocks in another font | ${fonts.desktop ? fonts.desktop.join(' / ') : '—'} | ${fonts.mobile ? fonts.mobile.join(' / ') : '—'} |`);
   // blocks
   const body = readJson('body.json');
   const missing = [];
@@ -191,6 +264,8 @@ function summary(cfg, px, blockDiffs) {
   const reportMd = fs.existsSync(rel('report.md')) ? fs.readFileSync(rel('report.md'), 'utf8') : '';
   const notes = reportMd.split('\n').filter((l) => l.startsWith('- ') && !/^- (GHL blocks|Blocks|Native popups|Custom Code|Custom CSS|Fonts|Site CSS|Inline scripts carried over):/i.test(l)).map((l) => l.slice(2));
   if (!cfgNow.pageId) missing.push('page not pushed yet ("push")');
+  const fb = fontsBroken(fonts);
+  if (fb.length) missing.unshift(`STYLES MISSING: most text blocks are not in the site's font (${fb.join(', ')}) — the editor Save did not run (or the fonts are missing): push again`);
   L.push('', '## To check / missing', '');
   for (const m of [...missing, ...notes]) L.push('- ' + m);
   if (!missing.length && !notes.length) L.push('- nothing reported');
@@ -255,18 +330,54 @@ async function ensureGhlSession(ctx, page) {
   sessionReady = true;
 }
 
+/**
+ * Second argument of a script run by "run": `async (page, ghl) => {…}` — the GHL API with the browser's session,
+ * so a hand-written script needs no token boilerplate:
+ *   await ghl.get('/forms/<id>')                       → { status, ok, data }   (path → services.leadconnectorhq.com)
+ *   await ghl.post(ghl.B + '/workflow/' + ghl.loc, body, '2021-04-15')   (full URL, API version)
+ *   ghl.loc, ghl.app, ghl.S, ghl.B; await ghl.session() → { token, userId, companyId }; await ghl.headers(version)
+ */
+function ghlHelper(page, cfg) {
+  const S = 'https://services.leadconnectorhq.com', B = 'https://backend.leadconnectorhq.com';
+  let sess = null;
+  const session = async () => {
+    if (sess) return sess;
+    if (!cfg.locationId) throw new Error('ghl: no location — pass --location <id> (or set "locationId" in the config)');
+    const reqP = page.waitForRequest((r) => !!r.headers()['token-id'], { timeout: 60000 });
+    await page.goto(`${appUrl(cfg)}/v2/location/${cfg.locationId}/dashboard`).catch(() => {});
+    const r = await reqP.catch(() => null);
+    if (!r) throw new Error('ghl: no GHL session in this browser profile — run once without DTG_HEADLESS and log in');
+    const token = r.headers()['token-id'];
+    let p = {}; try { p = JSON.parse(Buffer.from(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()); } catch {}
+    sess = { token, userId: p.user_id, companyId: p.company_id };
+    return sess;
+  };
+  const headers = async (version = '2021-07-28') => ({ 'token-id': (await session()).token, channel: 'APP', source: 'WEB_USER', version, 'content-type': 'application/json', accept: 'application/json' });
+  const api = async (method, url, data, version) => {
+    const r = await page.request.fetch(/^https?:/.test(url) ? url : S + url, { method, headers: await headers(version), data, timeout: 120000 });
+    const t = await r.text(); let json = null; try { json = JSON.parse(t); } catch {}
+    return { status: r.status(), ok: r.ok(), data: json ?? t };
+  };
+  return { S, B, loc: cfg.locationId, app: appUrl(cfg), session, headers, api,
+    get: (u, v) => api('GET', u, undefined, v), post: (u, d, v) => api('POST', u, d, v), put: (u, d, v) => api('PUT', u, d, v), del: (u, v) => api('DELETE', u, undefined, v) };
+}
+
 /** Runs a generated `async (page) => {…}` file, as browser_run_code_unsafe does; returns its result. */
 async function runScript(file) {
   if (!fs.existsSync(file)) fail('script not found: ' + file);
   const code = fs.readFileSync(file, 'utf8');
+  // syntax first, with the line: new AsyncFunction would only say "Unexpected token"
+  try { new vm.Script('(' + code + '\n)', { filename: file }); } catch (e) {
+    if (e instanceof SyntaxError) fail(`syntax error in ${file}:\n${String(e.stack).split('\n').slice(0, 4).join('\n')}`);
+  }
   await ensureServer();
   const ctx = await browser();
   const page = ctx.pages()[0] || await ctx.newPage();
-  if (code.includes('token-id')) await ensureGhlSession(ctx, page);
+  if (code.includes('token-id') || /\bghl\.(get|post|put|del|api|session|headers)\b/.test(code)) await ensureGhlSession(ctx, page);
   console.log(`running ${file} …`);
   const AsyncFunction = (async () => {}).constructor;
-  const fn = new AsyncFunction('page', `return await (${code})(page);`);
-  const result = await fn(page);
+  const fn = new AsyncFunction('page', 'ghl', `return await (${code})(page, ghl);`);
+  const result = await fn(page, ghlHelper(page, readCfg()));
   console.log(JSON.stringify(result, null, 2));
   return result;
 }
@@ -283,6 +394,10 @@ function problem(result) {
   if (result.blocked) return result.blocked;
   if (result.error) return result.error + (result.detail ? ' — ' + result.detail : '');
   if (result.autosave !== undefined && result.autosave !== 201) return `autosave ${result.autosave} ${result.err || ''}`;
+  // autosave OK but the editor Save did not happen: the preview would show the page without its computed CSS
+  // (system fonts, no colours) and a compare would still report a few % only — stop here
+  if (result.autosave === 201 && result.err) return result.err;
+  if (result.autosave === 201 && result.editorSave !== undefined && result.editorSave !== 201) return `editor Save answered ${result.editorSave} (expected 201): the preview may lack its computed styles — push again`;
   if (Array.isArray(result.errors) && result.errors.length) return 'upload errors: ' + result.errors.join('; ');
   if (Array.isArray(result) && result.some((x) => /: not found$/.test(x))) return 'some illustrations were not found: ' + result.filter((x) => /: not found$/.test(x)).join(', ');
   return null;
@@ -329,7 +444,9 @@ async function go() {
   }
   say('compare'); await stepRun('compare (run)', compare(readCfg()));
   await closeBrowser();
-  say('report'); report(readCfg());
+  say('report'); const rep = report(readCfg());
+  const fb = fontsBroken(rep.fonts);
+  if (fb.length) fail(`the preview shows most text blocks in another font than the site (${fb.join(', ')}): its computed styles are missing — push again (the % of different pixels alone does not show it)`);
 }
 
 // ——— init ———
@@ -457,6 +574,7 @@ try {
       break;
     }
     case 'go': await go(); break;
+    case 'clone': await clone(rest); break;
     default:
       console.log('unknown step: ' + step + '\n');
       console.log(USAGE);

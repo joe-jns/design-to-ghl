@@ -301,7 +301,14 @@ One JSON file per page. Its working files go to `work/<config name>/`, which is 
 | `buttons` | (any source) button label → action, wins over the source link: `{ "type": "next-step" }` (next funnel step), `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail`, `none`. Use it to keep the actions set by hand in GHL when the page is rebuilt |
 | `links` | part of a source URL → real URL (e.g. `{ "TON-LIEN-CONDITIONS": "https://…/conditions" }`): buttons and text links that point to it go to the real page |
 | `designWidth` | for designs drawn at a fixed width (e.g. 1440): scaled between phone and that width, centred above it |
-| `effects` | scroll effects in CSS + JS (not GHL's built-in animations): `true`, or `{ "reveal", "heroIntro", "stickyHeader", "parallax", "countUp" }` each `false` to turn it off — blocks fade in and rise as they enter the screen (cards one after the other, photos settle from a slight zoom), the first content section plays in on load, a short menu bar sticks at the top with a shadow, large photo backgrounds move slower (computers), a "25 ans" counts up. Opacity / transform only, everything stays visible without the script, reduced-motion respected; the script is one Custom Code block at the end of the page |
+| `mobileDesignWidth` | phone design drawn at one width (e.g. 390): the page is that design zoomed to the screen width. Not on pages with a Stripe order form (Safari draws the card field wider than its box) |
+| `links` | rewrite hrefs before conversion; the value `"next-step"` makes the button go to the next funnel step (`{"#commencer": "next-step"}`) |
+| `extras` | `{"css": "file.css", "js": "file.js"}` of the site's own, `@@<source id>` replaced by the GHL id: CSS appended to the Custom CSS, JS in a Custom Code block at the end |
+| `postConvert` | a script (path relative to the config), or a list of scripts run in order, after every conversion with the work dir as argument; it may edit `body.json` (e.g. put a native order form in place of a placeholder) |
+| `popups` | look of the native popups: `{ "mobile": "sheet", "close": "round", "radius": 16 }` (or `true`) — on phones the popup rises from the bottom, full width; GHL's close image becomes a round button; corner radius |
+| `formCss` | CSS file for the native forms placed with `data-ghl-form="<form id>"` in the source; `@form` in it becomes a prefix that beats GHL's `!important` field rules (`@form input.form-control{border-radius:10px !important}`) |
+| `idMap`, `cloneOf` | written by `clone`: the id map of the target sub-account (applied to `body.json` after every conversion) and the source page's ids (its funnel / page ids are added to the map at each push) |
+| `effects` | scroll effects in CSS + JS (not GHL's built-in animations): `true`, or `{ "reveal", "heroIntro", "stickyHeader", "parallax", "countUp" }` each `false` to turn it off (`"heroIntro": "own"`: the page's `extras` animate the hero themselves, the effects leave it alone) — blocks fade in and rise as they enter the screen (cards one after the other, photos settle from a slight zoom), the first content section plays in on load, a short menu bar sticks at the top with a shadow, large photo backgrounds move slower (computers), a "25 ans" counts up. Opacity / transform only, everything stays visible without the script, reduced-motion respected; the script is one Custom Code block at the end of the page |
 | `desktopWidth`, `dialogTriggers`, `scope`, `fontRenames`, `nativeBlocks`, `headings` | advanced, see the source of each step |
 
 Secrets never go in the config. The GHL session comes from the logged-in browser, and the Figma token from the
@@ -327,8 +334,24 @@ widths [360,375,…] [--local]  site vs preview (or the local page) at several w
 local                    the current conversion drawn locally by GHL's preview app, no push (after one real push + compare)
 audit                    every defect at once, section by section, with pictures (audit.md, audit/*.png)
 retouch read|edit-diff|send|diff
+clone --to <locationId> [--suffix <name>]  copy the page to another sub-account (forms, custom fields and values it uses; id map; new config)
 run <script.js>          run a generated browser script (standalone Playwright)
+
+node design-to-ghl.mjs run <script.js> --location <id> [--app <url>]   a script that is not about one page, no config
 ```
+
+A script run with `run` is `async (page, ghl) => {…}`. `ghl` calls the GHL API with the browser's session:
+`await ghl.get('/forms/<id>')` (a path goes to `services.leadconnectorhq.com`), `await ghl.post(ghl.B + '/workflow/' + ghl.loc, body, '2021-04-15')`
+(full URL and API version), each returning `{ status, ok, data }`; `ghl.session()` gives the token's userId and companyId.
+A syntax error in the script is reported with its line.
+
+**GHL form in the page or a popup:** put `<div data-ghl-form="<form id>" style="height:…">` where the form goes (a form
+of the target sub-account). It becomes GHL's native Form block — not an iframe, which iOS Safari lays out wider
+than the screen. Style it with `formCss`.
+
+**The push stops when the editor Save did not happen** (editor not loading, or an agency suspended for a failed
+payment, reported as such): without it the preview has none of its computed styles. `compare` also checks that
+text blocks use the site's fonts; `go` stops when most of them don't.
 
 Browser steps generate a script in the working directory and print how to run it:
 `node design-to-ghl.mjs <cfg> run <script.js>`. From Claude Code with the Playwright MCP, use

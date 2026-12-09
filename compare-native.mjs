@@ -34,6 +34,12 @@ if (process.argv.includes('--report')) {
     console.log(`\n=== ${v}: ${out.length} difference(s) > 2 px over ${Object.keys(map).length} blocks; height site ${view.height ?? view.hauteur} / GHL ${g[v].__height}`);
     // only the first N (a shift usually causes the following ones); env N to show more
     for (const o of out.slice(0, +(process.env.N || 40))) console.log(o.missing ? `  y${o.y} ${o.k} ${o.tag} → ${o.id} MISSING` : `  y${o.y} ${o.k} ${o.tag} → ${o.id}  dx${o.dx} dy${o.dy} dw${o.dw} dh${o.dh}`);
+    // fonts: a text block in another font than the site's — when most of them fall back to GHL's default
+    // (Times New Roman), the page was saved without the editor Save: no computed styles at all
+    const fam = (x) => String(x || '').split(',')[0].replace(/["']/g, '').trim().toLowerCase();
+    const fonts = Object.entries(map).filter(([k, id]) => g[v][id] && g[v][id].f && A[k] && A[k].cs && A[k].cs.fontFamily);
+    const bad = fonts.filter(([k, id]) => fam(g[v][id].f) !== fam(A[k].cs.fontFamily));
+    console.log(`=== ${v} fonts: ${bad.length} / ${fonts.length} text blocks in another font than the site` + (bad.length ? ' (e.g. ' + bad.slice(0, 3).map(([k, id]) => id + ': ' + fam(g[v][id].f) + ' instead of ' + fam(A[k].cs.fontFamily)).join('; ') + ')' : ''));
   }
   process.exit(0);
 }
@@ -53,13 +59,14 @@ const code = `async (page) => {${SHOT}
     const p = await page.context().newPage();
     await p.setViewportSize({ width: w, height: 900 });
     if (LOCAL) await p.route(${JSON.stringify(preview)} + '*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: localHtml }));
-    const resp = await p.goto(${JSON.stringify(preview)} + '?t=' + Date.now(), { waitUntil: 'networkidle', timeout: 60000 });
+    let resp = await p.goto(${JSON.stringify(preview)} + '?t=' + Date.now(), { waitUntil: 'networkidle', timeout: 120000 }).catch(() => null);
+    if (!resp) resp = await p.goto(${JSON.stringify(preview)} + '?t=' + Date.now(), { waitUntil: 'load', timeout: 120000 });
     if (resp && resp.status() >= 400) { await p.close(); return { error: 'the preview ' + ${JSON.stringify(preview)} + ' answered HTTP ' + resp.status() + ' — check "previewDomain" (a domain connected to this funnel/website in GHL) and "pageId"' }; }
     // right after a save, the preview may serve an incomplete version: reload until the native styles are
     // applied (font of the first heading ≠ the browser's default font)
     for (let i = 0; i < 6; i++) {
       await p.waitForTimeout(2500);
-      const ok = await p.evaluate(() => { const t = document.querySelector('.c-heading :is(h1,h2,h3)'); return !t || !/Times|serif$/.test(getComputedStyle(t).fontFamily); });
+      const ok = await p.evaluate(() => { const t = document.querySelector('.c-heading :is(h1,h2,h3), .c-paragraph p, .c-sub-heading :is(h1,h2,h3,h4,h5,h6,p)'); return !t || !/Times|serif$/.test(getComputedStyle(t).fontFamily); });
       if (ok) break;
       await p.reload({ waitUntil: 'networkidle' });
     }
@@ -80,6 +87,7 @@ const code = `async (page) => {${SHOT}
         else if (/^image-/.test(id)) t = el.querySelector('img') || el;
         const b = t.getBoundingClientRect();
         o[id] = { x: b.left + scrollX, y: b.top + scrollY, w: b.width, h: b.height };
+        if (/^(heading|paragraph|sub-heading|button|bulletList)-/.test(id)) { const tx = t.querySelector('h1,h2,h3,h4,h5,h6,p,li,span') || t; o[id].f = getComputedStyle(tx).fontFamily; }
       }
       return o;
     }, ids);

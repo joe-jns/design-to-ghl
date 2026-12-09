@@ -17,18 +17,18 @@
   "mediaFolder": "Example landing",
 
   "buttons": {
-    "Commander": { "type": "next-step" },
-    "Voir la démo": { "type": "url", "url": "https://example.com/demo", "newTab": true },
-    "Nos tarifs": { "type": "scroll-to-element", "target": "tarifs" },
-    "Appeler": { "type": "click-to-call", "tel": "+32000000000" },
-    "Écrire": { "type": "click-to-mail", "mail": "hello@example.com" },
-    "Bientôt": { "type": "none" }
+    "Order now": { "type": "next-step" },
+    "See the demo": { "type": "url", "url": "https://example.com/demo", "newTab": true },
+    "Pricing": { "type": "scroll-to-element", "target": "pricing" },
+    "Call us": { "type": "click-to-call", "tel": "+15550000000" },
+    "Email us": { "type": "click-to-mail", "mail": "hello@example.com" },
+    "Coming soon": { "type": "none" }
   },
   "links": {
-    "#commencer": "next-step",
-    "TON-LIEN-CONDITIONS": "https://example.com/conditions"
+    "#start": "next-step",
+    "YOUR-LINK-TERMS": "https://example.com/terms"
   },
-  "linksWithoutAction": ["TON-LIEN", "example.org"],
+  "linksWithoutAction": ["YOUR-LINK", "example.org"],
 
   "extras": { "css": "extras.css", "js": "extras.js" },
   "effects": { "reveal": true, "heroIntro": true, "stickyHeader": true, "parallax": false, "countUp": true },

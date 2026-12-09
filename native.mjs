@@ -582,7 +582,7 @@ function action(r) {
   // data-commande opens the site's <dialog id="commande">; data-faq="<id>" opens <dialog id="<id>">
   if (r.attrs['data-commande'] !== undefined) return { action: 'openPopup', popupId: POPUP('commande') };
   if (r.attrs['data-faq']) return { action: 'openPopup', popupId: POPUP(r.attrs['data-faq']) };
-  // config "links": {"#commencer": "next-step"} → the funnel's next step (the order page)
+  // config "links": {"#start": "next-step"} → the funnel's next step (the order page)
   if (r.attrs.href && linkFix(r.attrs.href) === 'next-step') return { action: 'go-to-next-funnel-step' };
   if (r.attrs.href) { const u = linkFix(r.attrs.href); if (u === '#' || deadLink(u)) return { action: 'none' }; if (u.startsWith('#')) return { action: 'scroll-to-element', target: u.slice(1) }; if (u.startsWith('tel:')) return { action: 'click-to-call', tel: u.slice(4) }; if (u.startsWith('mailto:')) return { action: 'click-to-mail', mail: u.slice(7) }; return { action: 'url', url: absUrl(u) }; }
   return { action: 'none' };

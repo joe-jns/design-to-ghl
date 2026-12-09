@@ -49,8 +49,8 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
      `mobileDesignWidth` (mockups drawn at one width), `hug`, `headings`.
    - Never write `images`, `idMap`, `cloneOf` by hand; `funnelId` / `pageId` are filled in by the first push.
    - **Where configs live**: one folder per project **next to the tool repo**, never inside it (`<repo>/../<project>/
-     <project>-<page>.json`, with its `extras.*`, `forms.css`, `postConvert` scripts; e.g. `../milleavis-avis/
-     milleavis-avis-ma.json`). The tool repo is public: no client config in it.
+     <project>-<page>.json`, with its `extras.*`, `forms.css`, `postConvert` scripts; e.g. `../acme/acme-home.json`,
+     `../acme/acme-order.json`). The tool repo is public: no client config in it.
    - **File name unique across all projects**: the work dir is `<repo>/work/<file name without .json>/`, from the file
      name only — two `home.json` in two folders would share it (a warning says so). Use `<project>-<page>.json`.
    - **Changing a page that already exists**: find its config first, never write a new one (a new one without
@@ -120,7 +120,7 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
 - A page right in the preview can be broken in the GHL **editor** (blocks with `fit-content` / `auto` width
   collapse to 0 px there): after a push, also look at the page in the editor (`/location/<id>/page-builder/<pageId>`).
 
-## More lessons (MilleAvis funnel, Dec 2026)
+## More lessons (a sales funnel with forms, popups and an order form, Dec 2026)
 
 Tool side (already in the code, use it):
 
@@ -132,7 +132,7 @@ Tool side (already in the code, use it):
    column hid its own content).
 2. **Changed illustration, same file name**: `upload.mjs` compares the bytes (`uploaded-hashes.json`) and sends it
    again. Before this, GHL kept showing the old picture.
-3. **Button to the next funnel step**: config `"links": {"#commencer": "next-step"}` → action
+3. **Button to the next funnel step**: config `"links": {"#start": "next-step"}` → action
    `go-to-next-funnel-step` (e.g. every "Start" button → the order page).
 4. **A block the converter cannot make** (order form…): config `"postConvert": "script.mjs"` (or a list) runs after every
    conversion with the work dir as argument; it may edit `body.json` (e.g. replace a placeholder paragraph by a native
@@ -142,7 +142,7 @@ GHL pitfalls for custom effects (`extras` / `effects`):
 
 5. **GHL forces `animation:none !important` on rows/columns** on phones and tablets (`.--mobile #id`,
    `@media (max-width:1024px)`). Custom animations there need `!important` and a stronger selector
-   (`.ma-on.ma-on #id{animation:… !important}`), or they silently do nothing on phones.
+   (`.fx-on.fx-on #id{animation:… !important}`), or they silently do nothing on phones.
 6. **GHL re-renders each section when it scrolls into view** and drops classes, inline styles and children added by
    JS. Extras JS: one `ensure()` that re-applies everything, re-run by a MutationObserver + scroll; clicks listened to
    on `document` (capture). Find form fields by their `name` attribute, never by their placeholder (you may change
@@ -160,15 +160,15 @@ Payment (GHL order form):
    (list: `GET …/order-form/products/?locationId&funnel&step`). Create product + prices with the public API first
    (tax ids on the product). Style it through its custom class (`.container-order-form-two-step.<class>`); hide its
    product list / summary when drawn plan cards drive it (click its hidden radios), never `display:none` them (keep
-   them clickable). Example (on this machine, in the projects folder next to the tool repo, not in the repo):
-   `../milleavis-checkout/order-form.mjs` + `extras.*`.
+   them clickable). Keep that
+   `postConvert` script and its `extras.*` in the project folder, next to the config.
 9. **No phone zoom on a page with Stripe**: `"mobileDesignWidth"` scales the body with `zoom`; Safari then draws the
    Stripe iframe wider than its box (cut on the right) and texts look 10 % too big. Leave it out on order pages: the
    phone layout is fluid.
    **GHL native form, by hand** (forms builder, no public API) — **on a page, use `data-ghl-form` (n° 11) instead**;
    what follows is for editing the form itself by API, or a page where the marker can't be used: `POST https://services.leadconnectorhq.com/forms/duplicate/<id>`
    `{name}`, `GET /forms/<id>`, change `formData.form.fields`, `POST /forms/<id> {name, formData}`, then open it in the
-   form builder and click "Sauvegarder" (GHL regenerates its field CSS). On the page: element `meta:"form"`,
+   form builder and click "Save" (GHL regenerates its field CSS). On the page: element `meta:"form"`,
    `tagName:"c-form"`, `extra.formId`, `extra.action:"go-to-next-funnel-step"`, `customClass`; it renders inline (page
    CSS applies). Its field rule is `.form-<element id> #_builder-form .form-builder--item input[type=text][class=form-control]`
    with `!important`: beat it with `.x.x #_builder-form .form-builder--item input.form-control[type][class]`.

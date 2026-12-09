@@ -281,38 +281,167 @@ it from GHL when you are happy with it.
 
 ## Config
 
-One JSON file per page. Its working files go to `work/<config name>/`, which is git-ignored.
+One JSON file per page: it says where the page comes from, where it goes in GHL, and how to convert it. Its
+working files go to `work/<config file name without .json>/` (git-ignored), so two configs never share files.
 
-| key | meaning |
+### Create the config
+
+Three ways, all giving the same file:
+
+1. **Questions** — `node design-to-ghl.mjs my-page.json init` asks for the source, the mode, funnel or website, the
+   app URL, the sub-account id, the names and the preview domain, then writes the file. Answers can be piped (one per
+   line, in that order: `url` / `figma`, the URL or the Figma link, [the frame id for Figma], `native` / `code`,
+   `funnel` / `website`, app URL, locationId, funnel name, page name, preview domain or empty line).
+2. **Copy an example** — `examples/demo.json` (minimal, runs as is once `locationId` is filled) or
+   `examples/all-keys.json` (every key of a native-mode site with a sample value; Figma and code-mode keys are in
+   the tables below. A reference to copy from, not a page to run: its files and ids are placeholders).
+3. **By hand** — the minimal file:
+
+```json
+{
+  "source": "url",
+  "url": "https://example.com/landing",
+  "type": "funnel",
+  "appUrl": "https://app.gohighlevel.com",
+  "locationId": "AbCdEf123456",
+  "site": "Example landing",
+  "page": "Home"
+}
+```
+
+Rules of the file:
+
+- Plain JSON: no comments, no trailing comma, double quotes. An invalid file stops every step with the parse error
+  (`config is not valid JSON`).
+- Paths in it (`url` of a local file, `extras`, `formCss`, `postConvert`) are relative to the config file.
+- **No secret ever goes in it.** The GHL session comes from the logged-in browser; the Figma token from the
+  `FIGMA_TOKEN` environment variable or a `.env` file next to `design-to-ghl.mjs`.
+- The tool writes back to it: `funnelId` / `pageId` after the first push (`ids`, done by `go`), `images` after an
+  upload (`upload --merge`), `idMap` / `cloneOf` with `clone`. Leave those keys alone, or empty them on purpose
+  (see below). The tool rewrites the file with 2-space indentation.
+
+### Where the ids are
+
+Open the sub-account in the GHL app and read the address bar:
+
+| key | where |
 |---|---|
-| `source` | `"url"` (live site or local HTML) or `"figma"` |
-| `url` | `https://…`, `file:///…`, or a path relative to the config file |
-| `figma` | `{ "file": "<file key or link>", "node": "<frame id, e.g. 12:34>" }`, optional `mobileNode`, `autoMobile` |
-| `mode` | `"native"` (default) or `"code"` (the site's own HTML/CSS in Custom HTML blocks, as a fallback) |
-| `type` | `"funnel"` or `"website"` |
-| `appUrl` | GHL app URL, default `https://app.gohighlevel.com` (white-label: your own) |
-| `locationId` | sub-account id |
-| `site` | funnel / website name, also the Media folder name (set `mediaFolder` to override) |
-| `page` | page name |
-| `previewDomain` | optional: a domain connected to this funnel/website, for the `/preview/<pageId>` comparison. Without it, GHL's own preview host is used (`sites.leadconnectorhq.com`), which works with no domain at all |
-| `funnelId`, `pageId` | filled in automatically after the first push |
-| `images` | source file → GHL Media URL, filled in by `upload --merge` |
-| `linksWithoutAction` | parts of URLs that are placeholders in the source (e.g. `["TON-LIEN", "example.com"]`): those buttons get no action and those text links become plain text, all listed in the summary |
-| `buttons` | (any source) button label → action, wins over the source link: `{ "type": "next-step" }` (next funnel step), `{ "type": "url", "url": "…" }`, `{ "type": "scroll-to-element", "target": "<section>" }`, `click-to-call`, `click-to-mail`, `none`. Use it to keep the actions set by hand in GHL when the page is rebuilt |
-| `links` | part of a source URL → real URL (e.g. `{ "TON-LIEN-CONDITIONS": "https://…/conditions" }`): buttons and text links that point to it go to the real page |
-| `designWidth` | for designs drawn at a fixed width (e.g. 1440): scaled between phone and that width, centred above it |
-| `mobileDesignWidth` | phone design drawn at one width (e.g. 390): the page is that design zoomed to the screen width. Not on pages with a Stripe order form (Safari draws the card field wider than its box) |
-| `links` | rewrite hrefs before conversion; the value `"next-step"` makes the button go to the next funnel step (`{"#commencer": "next-step"}`) |
-| `extras` | `{"css": "file.css", "js": "file.js"}` of the site's own, `@@<source id>` replaced by the GHL id: CSS appended to the Custom CSS, JS in a Custom Code block at the end |
-| `postConvert` | a script (path relative to the config), or a list of scripts run in order, after every conversion with the work dir as argument; it may edit `body.json` (e.g. put a native order form in place of a placeholder) |
-| `popups` | look of the native popups: `{ "mobile": "sheet", "close": "round", "radius": 16 }` (or `true`) — on phones the popup rises from the bottom, full width; GHL's close image becomes a round button; corner radius |
-| `formCss` | CSS file for the native forms placed with `data-ghl-form="<form id>"` in the source; `@form` in it becomes a prefix that beats GHL's `!important` field rules (`@form input.form-control{border-radius:10px !important}`) |
-| `idMap`, `cloneOf` | written by `clone`: the id map of the target sub-account (applied to `body.json` after every conversion) and the source page's ids (its funnel / page ids are added to the map at each push) |
-| `effects` | scroll effects in CSS + JS (not GHL's built-in animations): `true`, or `{ "reveal", "heroIntro", "stickyHeader", "parallax", "countUp" }` each `false` to turn it off (`"heroIntro": "own"`: the page's `extras` animate the hero themselves, the effects leave it alone) — blocks fade in and rise as they enter the screen (cards one after the other, photos settle from a slight zoom), the first content section plays in on load, a short menu bar sticks at the top with a shadow, large photo backgrounds move slower (computers), a "25 ans" counts up. Opacity / transform only, everything stays visible without the script, reduced-motion respected; the script is one Custom Code block at the end of the page |
-| `desktopWidth`, `dialogTriggers`, `scope`, `fontRenames`, `nativeBlocks`, `headings` | advanced, see the source of each step |
+| `appUrl` | the start of the address: `https://app.gohighlevel.com`, or your white-label domain (`https://app.your-agency.com`) |
+| `locationId` | after `/v2/location/`: `…/v2/location/`**`AbCdEf123456`**`/dashboard` |
+| `funnelId` | open the funnel or website: `…/funnels-websites/funnels/`**`XyZ987…`**`/…` (only to add a page to an existing funnel; otherwise leave empty) |
+| `pageId` | open the page in the builder: `…/page-builder/`**`PqR456…`** (only to replace an existing page; otherwise leave empty) |
+| form id (`data-ghl-form`) | Sites → Forms, open the form: the id in its address, or in its embed code |
 
-Secrets never go in the config. The GHL session comes from the logged-in browser, and the Figma token from the
-`FIGMA_TOKEN` environment variable or a `.env` file.
+### Every key
+
+**Source** — what is captured.
+
+| key | type, default | meaning |
+|---|---|---|
+| `source` | `"url"` (default) or `"figma"` | a page a browser can open, or a Figma frame |
+| `url` | string, required with `"url"` | `https://…` (live site, `http://localhost:3000` too), `file:///…/index.html`, or a path relative to the config (a folder means its `index.html`) |
+| `figma` | object, required with `"figma"` | `{ "file": "<file key or full link>", "node": "12:34" }`; optional `"mobileNode": "56:78"` (the phone frame), `"autoMobile": false` (do not look for a sibling frame named "mobile" or ≤ 480 px wide). `node` accepts `12-34` too |
+| `lang` | string, `"en"` | Figma only: `lang` attribute of the HTML page generated from the frame |
+| `desktopWidth` | number, `1440` | width of the desktop capture. At 1100 or less, the 1024 px tablet capture is skipped |
+| `designWidth` | number, none | a design drawn at one width (a 1440 mockup): between phone and that width the whole page is scaled (zoom in 32 px steps), above it the content stays centred at that width with full-width backgrounds |
+| `mobileDesignWidth` | number, none | a phone design drawn at one width (e.g. `390`): on every phone the page is that design zoomed to the screen. Not on pages with a Stripe order form (Safari draws the card field wider than its box) |
+
+**Target** — where it goes in GHL.
+
+| key | type, default | meaning |
+|---|---|---|
+| `type` | `"funnel"` or `"website"`, `"website"` | a funnel step or a website page |
+| `appUrl` | string, `https://app.gohighlevel.com` | the GHL app address (white-label: yours), without a trailing `/` |
+| `locationId` | string, required | the sub-account |
+| `site` | string, required | name of the funnel / website **created** at the first push (when `funnelId` is empty), and name of the Media folder |
+| `page` | string, required | name of the page (funnel step) created at the first push |
+| `funnelId` | string, `""` | empty: the first push **creates a new funnel** named `site`. Set: the page goes into that funnel. Filled in after the first push |
+| `pageId` | string, `""` | empty: the push creates a page named `page`. Set: that page is replaced (guarded, see below). Filled in after the first push |
+| `previewDomain` | string, none | a domain connected to this funnel / website, for `https://<domain>/preview/<pageId>`. Without it, GHL's own preview host (`sites.leadconnectorhq.com`) is used, which works with no domain |
+| `mediaFolder` | string or `{ "name": "…" }`, the `site` value | name of the Media folder the images and fonts go to |
+| `mode` | `"native"` (default) or `"code"` | native GHL blocks, or (fallback) the site's own HTML/CSS in Custom HTML blocks |
+
+**Filled in by the tool** — don't write them by hand, except to empty them.
+
+| key | written by | meaning |
+|---|---|---|
+| `funnelId`, `pageId` | `ids <funnelId> <pageId>` (run by `go` after the push) | the page in GHL; the next push replaces it |
+| `images` | `upload --merge` | source image or font → its GHL Media URL. An entry removed is uploaded again; a captured illustration whose bytes changed is sent again (`uploaded-hashes.json`) |
+| `idMap`, `cloneOf` | `clone --to <locationId>` | `idMap`: path (relative to the config) of `work/clone-<location>/idmap.json`, the old id → new id map applied to the page after every conversion (forms, custom values, location, funnel, page). `cloneOf`: the ids of the page it was copied from |
+
+**Links and buttons** — what each button does. The order of precedence is `buttons`, then the source markers
+(`data-commande`, `data-faq`), then `links`, then the link of the source.
+
+| key | type | meaning |
+|---|---|---|
+| `buttons` | object: button label → action | wins over everything. The label is the button's text as on the page (spaces collapsed, case kept). Actions: `{ "type": "next-step" }`, `{ "type": "url", "url": "https://…", "newTab": true }`, `{ "type": "scroll-to-element", "target": "<id of the section on the site, without #>" }`, `{ "type": "click-to-call", "tel": "+32…" }`, `{ "type": "click-to-mail", "mail": "…" }`, `{ "type": "none" }`. Use it to keep the actions set by hand in GHL when the page is rebuilt |
+| `links` | object: part of a URL → replacement | every button / text link whose `href` **contains** the key gets the value instead (first match wins). The value `"next-step"` makes a button go to the next funnel step: `{ "#commencer": "next-step", "TON-LIEN-CGV": "https://…/conditions" }` |
+| `linksWithoutAction` | array of strings | parts of URLs that are placeholders on the source (`["TON-LIEN", "example.com"]`): those buttons get no action, those text links become plain text; all listed in `summary.md` |
+
+A link `#id` becomes "scroll to the block made from the element `id="id"`"; `tel:` and `mailto:` become call / email;
+`#` alone becomes no action and is listed in the summary.
+
+**Markers in the source HTML** (no config key, but part of how a page is prepared):
+
+| on the site | in GHL |
+|---|---|
+| `<div data-ghl-form="<form id>" style="height:…px">` | GHL's native Form block with that form of the target sub-account (style it with `formCss`) |
+| `<dialog id="x">` | a native popup; a button with `data-faq="x"` opens it (`data-commande` opens `<dialog id="commande">`) |
+| `role="img"` on an HTML illustration | photographed by `illustrations` and placed as an image |
+| `id="…"` on any element | target of `#…` links, of `buttons` `target`, of `@@…` in `extras` |
+
+**Look and behaviour** — added to the page after the conversion.
+
+| key | type | meaning |
+|---|---|---|
+| `extras` | `{ "css": "file.css", "js": "file.js" }` (both optional) | the page's own additions. `@@<site id>` in them becomes the GHL id of the block made from `id="<site id>"`. The CSS is appended to the Custom CSS, the JS goes into one Custom Code block at the end of the page. A missing id is listed in the report |
+| `effects` | `true`, or `{ "reveal", "heroIntro", "stickyHeader", "parallax", "countUp" }` | scroll effects in CSS + JS (not GHL's animations). Every effect is on unless set to `false`. `reveal`: blocks fade in and rise on scroll; `heroIntro`: the first section plays in on load (`"own"`: your `extras` animate it, the effects leave it alone); `stickyHeader`: a short first section sticks at the top; `parallax`: large photo backgrounds move slower (computers); `countUp`: a heading like "25 ans" counts up. Reduced-motion respected, page visible without the script |
+| `popups` | `true`, or `{ "mobile": "sheet", "close": "round", "radius": 16 }` | look of the native popups: `mobile: "sheet"` rises from the bottom full width on phones; `close: "round"` makes GHL's close image a round × button; `radius` in px. `true` = sheet + round |
+| `formCss` | path of a CSS file | look of the native forms (`data-ghl-form`). `@form` in the file becomes a prefix that beats GHL's `!important` field rules: `@form input.form-control{border-radius:10px !important}` |
+| `hug` | array of names | boxes that must hug their content (a speech bubble around a word) instead of keeping the width measured on the site. A name is the element's `data-pencil-name`, its `id`, or its first class |
+| `headings` | font family name | font of GHL's "headline" page setting. Default: the font of the first `h1` / `h2` of the site |
+| `postConvert` | path, or array of paths | scripts run in order after every conversion, with the work dir as argument; they may edit `body.json` (e.g. put a native order form in place of a placeholder). Keep them next to the config: hand edits of `body.json` are lost at the next conversion |
+
+**Code mode only** (`"mode": "code"`).
+
+| key | type, default | meaning |
+|---|---|---|
+| `scope` | CSS selector, `".dtg-site"` | class the site's CSS is isolated under |
+| `fontRenames` | object, `{}` | font names replaced in the site CSS (`{ "Inter Variable": "Inter" }` is always applied when the fonts are not uploaded) |
+| `nativeBlocks` | array of ids / classes | blocks wished as native: not supported yet, listed in the report |
+| `dialogTriggers` | array of selectors, `["[data-commande]", "[data-faq]", "[aria-haspopup=\"dialog\"]", "[commandfor]"]` | what `compare` clicks to open the popups |
+
+### From the config to GHL
+
+```bash
+node design-to-ghl.mjs my-page.json go
+```
+
+`go` runs capture → convert → upload (→ upload --merge → convert again when files were sent) → push → ids → compare →
+report, then prints the preview link (also in
+`work/my-page/summary.md`). The first time, a browser opens on `appUrl`: log in once, the session is kept in
+`~/.design-to-ghl/profile` (after that, `DTG_HEADLESS=1` runs without a window). Nothing is published.
+
+What a push does, from the config:
+
+| `funnelId` | `pageId` | result |
+|---|---|---|
+| empty | empty | a new funnel / website named `site`, with a page named `page` |
+| set | empty | a new page named `page` in that funnel |
+| set | set | that page replaced, **if nobody edited it in GHL since the last push** (else nothing is sent: `retouch diff`; `push --overwrite` forces it) |
+| set | any, with `push --new-page "Name"` | a new page "Name" in that funnel; the config's `pageId` then points to it |
+
+Common cases:
+
+- **Change the page after editing the source**: run `go` again (same config). The page is replaced, guarded.
+- **A small change on a live page** (a text, a button): `retouch read` → edit `ghl-edit.json` → `retouch edit-diff` →
+  `retouch send`. Hand edits in GHL are kept.
+- **A second page in the same funnel**: copy the config, keep `funnelId`, empty `pageId`, change `page` and `url`.
+  Use another config file name, or its work dir would mix with the first one.
+- **The same page in another sub-account**: `clone --to <locationId>` (writes `<config>-copy.json`), then `go` on the
+  new config.
+- **Start over in a new funnel**: empty `funnelId` and `pageId`.
+- **Each step alone**, with a script to run in a browser between them: see [Steps](#steps).
 
 ## Steps
 

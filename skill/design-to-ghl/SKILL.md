@@ -32,10 +32,26 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
 
 ## Flow
 
-1. **Config** — `node design-to-ghl.mjs <name>.json init`, or write it from `examples/demo.json`: `source` (`url` or
-   `figma`), `url` / `figma`, `type` (`funnel` if the user says "funnel", else ask), `appUrl` (white-label domain),
-   `locationId`, `site`, `page`, `previewDomain`.
-2. **Run** — standalone: `node design-to-ghl.mjs <cfg> go` (a browser opens; the user logs into GHL once).
+1. **Config** — one JSON file per page; the full reference (every key, its type, default and example; where each id is
+   read; what a push does with `funnelId` / `pageId`) is README → **Config**, and `examples/all-keys.json` shows every
+   key. Write it yourself with the Write tool (`init` is interactive; it accepts piped answers in the README order):
+   - **Ask the user only** for what you can't read: the sub-account (`locationId`, after `/v2/location/` in their GHL
+     address), funnel or website (`type`; "funnel" said → `funnel`), and whether the page joins an existing funnel
+     (`funnelId`, after `/funnels-websites/funnels/`) or replaces an existing page (`pageId`, after `/page-builder/`).
+     Otherwise leave both `""`: the first push creates a funnel named `site` with a page named `page`.
+   - `appUrl`: the white-label app domain the user logs into (default `https://app.gohighlevel.com`). `site` / `page`:
+     names from the source (its brand / page title) unless the user gives them. `previewDomain`: leave it out unless
+     the user names a domain connected to that funnel.
+   - Source: `"source": "url"` + `url` (live URL, `http://localhost…`, or a path relative to the config), or
+     `"source": "figma"` + `figma: { file, node }` (token in `FIGMA_TOKEN`, never in the file).
+   - Add the optional keys only when the page needs them: `buttons` / `links` / `linksWithoutAction` (actions),
+     `effects`, `popups`, `formCss` + `data-ghl-form` markers, `extras`, `postConvert`, `designWidth` /
+     `mobileDesignWidth` (mockups drawn at one width), `hug`, `headings`.
+   - Never write `images`, `idMap`, `cloneOf` by hand; `funnelId` / `pageId` are filled in by the first push.
+   - Name the file after the page (`acme-home.json`): its work dir is `work/<file name>/`, so two pages need two files.
+2. **Run (inject into GHL)** — standalone: `node design-to-ghl.mjs <cfg> go` (a browser opens; the user logs into GHL
+   once; then `DTG_HEADLESS=1`). It captures, converts, uploads, pushes (creates the funnel / page if the ids are empty,
+   else replaces the page, guarded), saves the ids into the config, compares and writes `summary.md`.
    From Claude Code with the Playwright MCP: start `node design-to-ghl.mjs <cfg> serve` in the background, then run each
    step and execute the script it prints with `browser_run_code_unsafe(filename = …)`:
    `[figma →] capture → convert → [illustrations →] upload → upload --merge → convert → push → ids → compare → report`.

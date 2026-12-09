@@ -1,0 +1,42 @@
+{
+  "source": "url",
+  "url": "https://example.com/landing",
+  "desktopWidth": 1440,
+  "designWidth": 1440,
+  "mobileDesignWidth": 390,
+
+  "mode": "native",
+  "type": "funnel",
+  "appUrl": "https://app.gohighlevel.com",
+  "locationId": "YOUR_SUB_ACCOUNT_ID",
+  "site": "Example landing",
+  "page": "Home",
+  "funnelId": "",
+  "pageId": "",
+  "previewDomain": "go.example.com",
+  "mediaFolder": "Example landing",
+
+  "buttons": {
+    "Commander": { "type": "next-step" },
+    "Voir la démo": { "type": "url", "url": "https://example.com/demo", "newTab": true },
+    "Nos tarifs": { "type": "scroll-to-element", "target": "tarifs" },
+    "Appeler": { "type": "click-to-call", "tel": "+32000000000" },
+    "Écrire": { "type": "click-to-mail", "mail": "hello@example.com" },
+    "Bientôt": { "type": "none" }
+  },
+  "links": {
+    "#commencer": "next-step",
+    "TON-LIEN-CONDITIONS": "https://example.com/conditions"
+  },
+  "linksWithoutAction": ["TON-LIEN", "example.org"],
+
+  "extras": { "css": "extras.css", "js": "extras.js" },
+  "effects": { "reveal": true, "heroIntro": true, "stickyHeader": true, "parallax": false, "countUp": true },
+  "popups": { "mobile": "sheet", "close": "round", "radius": 16 },
+  "formCss": "forms.css",
+  "hug": ["bubble"],
+  "headings": "Fraunces",
+  "postConvert": ["order-form.mjs"],
+
+  "images": {}
+}

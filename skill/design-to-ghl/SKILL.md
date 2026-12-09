@@ -48,13 +48,31 @@ Read it before editing `ghl-edit.json` by hand or changing a rule in `native.mjs
      `effects`, `popups`, `formCss` + `data-ghl-form` markers, `extras`, `postConvert`, `designWidth` /
      `mobileDesignWidth` (mockups drawn at one width), `hug`, `headings`.
    - Never write `images`, `idMap`, `cloneOf` by hand; `funnelId` / `pageId` are filled in by the first push.
-   - Name the file after the page (`acme-home.json`): its work dir is `work/<file name>/`, so two pages need two files.
-2. **Run (inject into GHL)** — standalone: `node design-to-ghl.mjs <cfg> go` (a browser opens; the user logs into GHL
-   once; then `DTG_HEADLESS=1`). It captures, converts, uploads, pushes (creates the funnel / page if the ids are empty,
-   else replaces the page, guarded), saves the ids into the config, compares and writes `summary.md`.
-   From Claude Code with the Playwright MCP: start `node design-to-ghl.mjs <cfg> serve` in the background, then run each
-   step and execute the script it prints with `browser_run_code_unsafe(filename = …)`:
-   `[figma →] capture → convert → [illustrations →] upload → upload --merge → convert → push → ids → compare → report`.
+   - **Where configs live**: one folder per project **next to the tool repo**, never inside it (`<repo>/../<project>/
+     <project>-<page>.json`, with its `extras.*`, `forms.css`, `postConvert` scripts; e.g. `../milleavis-avis/
+     milleavis-avis-ma.json`). The tool repo is public: no client config in it.
+   - **File name unique across all projects**: the work dir is `<repo>/work/<file name without .json>/`, from the file
+     name only — two `home.json` in two folders would share it (a warning says so). Use `<project>-<page>.json`.
+   - **Changing a page that already exists**: find its config first, never write a new one (a new one without
+     `pageId` would create a second page). Search the project folders next to the repo for the `pageId` (in the GHL
+     address after `/page-builder/`), the funnel id, or the page / funnel name the user gives
+     (`grep -rl "<pageId>" ../*/*.json`). Not found → ask the user which config, or whether to start a new page.
+2. **Run (inject into GHL)** — `DTG_HEADLESS=1 node design-to-ghl.mjs <cfg> go`. It captures, converts, uploads,
+   pushes (creates the funnel / page if the ids are empty, else replaces the page, guarded), saves the ids into the
+   config, compares and writes `summary.md`. Always headless (no window on the user's screen).
+   - **Login**: the GHL session is the browser profile's (`~/.design-to-ghl/profile`). If a step fails with "not
+     logged into GHL and DTG_HEADLESS=1" or "no GHL session", stop and ask the user to log in once: write a one-line script
+     `login.js`: `async (page, ghl) => (await ghl.session()).userId`, run
+     `node design-to-ghl.mjs <cfg> run login.js` **without** `DTG_HEADLESS` (the only time a window is allowed, say so
+     to the user): it opens `appUrl`, the user logs in there, the script returns their id and the session is kept. Never loop on retries, never ask for a password or token in the chat. An HTTP 401 later = session
+     expired, same fix.
+   - **Step by step** (to fix one stage): each browser step writes a script; run it with
+     `DTG_HEADLESS=1 node design-to-ghl.mjs <cfg> run <script.js>` — the local server starts by itself, and after
+     `push.js` the ids are saved into the config by `run`. Order:
+     `[figma →] capture → convert → [illustrations →] upload → upload --merge → convert → push → compare → report`.
+     With the Playwright MCP instead (`browser_run_code_unsafe(filename = …)` while `serve` runs in the background),
+     nothing saves the ids: read `funnelId` / `pageId` in the object push.js returns and run
+     `node design-to-ghl.mjs <cfg> ids <funnelId> <pageId>` before `compare`.
 3. **Audit everything at once** — after the first push + compare (and `widths`), run `audit` and read `audit.md`: every
    section compared with its own counterpart, where each vertical shift **starts**, blocks too wide / tall / moved /
    missing, other widths, and a picture source | GHL per section with differences (`audit/*.png`) — look at every one
@@ -142,11 +160,13 @@ Payment (GHL order form):
    (list: `GET …/order-form/products/?locationId&funnel&step`). Create product + prices with the public API first
    (tax ids on the product). Style it through its custom class (`.container-order-form-two-step.<class>`); hide its
    product list / summary when drawn plan cards drive it (click its hidden radios), never `display:none` them (keep
-   them clickable). Example: `milleavis-checkout/order-form.mjs` + `extras.*`.
+   them clickable). Example (on this machine, in the projects folder next to the tool repo, not in the repo):
+   `../milleavis-checkout/order-form.mjs` + `extras.*`.
 9. **No phone zoom on a page with Stripe**: `"mobileDesignWidth"` scales the body with `zoom`; Safari then draws the
    Stripe iframe wider than its box (cut on the right) and texts look 10 % too big. Leave it out on order pages: the
    phone layout is fluid.
-   **GHL native form** (forms builder, no public API): `POST https://services.leadconnectorhq.com/forms/duplicate/<id>`
+   **GHL native form, by hand** (forms builder, no public API) — **on a page, use `data-ghl-form` (n° 11) instead**;
+   what follows is for editing the form itself by API, or a page where the marker can't be used: `POST https://services.leadconnectorhq.com/forms/duplicate/<id>`
    `{name}`, `GET /forms/<id>`, change `formData.form.fields`, `POST /forms/<id> {name, formData}`, then open it in the
    form builder and click "Sauvegarder" (GHL regenerates its field CSS). On the page: element `meta:"form"`,
    `tagName:"c-form"`, `extra.formId`, `extra.action:"go-to-next-funnel-step"`, `customClass`; it renders inline (page
@@ -158,38 +178,38 @@ Payment (GHL order form):
 
 Forms and popups (built in since Dec 2026, prefer them to a postConvert):
 
-12. **GHL form on the page or in a popup**: in the source, `<div data-ghl-form="<form id>" style="height:…">` (the
+11. **GHL form on the page or in a popup**: in the source, `<div data-ghl-form="<form id>" style="height:…">` (the
     form's height) → a native Form block with that form, class `dtg-form`. Never an iframe of the form: iOS Safari
     lays a framed form out wider than the window (cut on iPhone, whatever the CSS). The form must belong to the
     target sub-account. Its look: config `"formCss": "forms.css"`, where `@form` becomes a prefix that beats GHL's
     `!important` field rules (`@form input.form-control{border-radius:10px !important}`).
-13. **Popups**: config `"popups": {"mobile": "sheet", "close": "round", "radius": 16}` — on phones the popup rises
+12. **Popups**: config `"popups": {"mobile": "sheet", "close": "round", "radius": 16}` — on phones the popup rises
     from the bottom, full width (GHL centres it with `translateX(-50%)`: reset, and animate with `translate`, or it
     lands half off-screen); GHL's grey close image becomes a round button; corners. A `<dialog id="x">` + a button
     `data-faq="x"` stays the way to make the popup itself.
-14. **After saving a form by API, a GET right away may return the old version**: read it again a few seconds later
+13. **After saving a form by API, a GET right away may return the old version**: read it again a few seconds later
     before concluding the save failed.
 
 Copy to another sub-account (`clone`):
 
-15. `node design-to-ghl.mjs <cfg> clone --to <locationId> [--suffix ma]` creates in the target what the page uses (the
+14. `node design-to-ghl.mjs <cfg> clone --to <locationId> [--suffix ma]` creates in the target what the page uses (the
     forms of its `data-ghl-form` / form blocks, the custom fields those forms use, the custom values its texts use —
     matched by name when they already exist; an existing form is never overwritten), keeps old → new ids in
     `work/clone-<locationId>/idmap.json` (one per target, shared by all pages) and writes `<cfg>-<suffix>.json` with
     `"idMap"`. Every conversion of that config replaces the old ids; every push of it adds its funnel and page ids, and
     the next page cloned joins the same funnel. Clone all pages of a funnel, then `go` again on the first ones so their
     links to the later pages are replaced. Not copied: calendars, workflows, products — say so to the user.
-16. `"postConvert"` may be a list of scripts (run in order) — no more wrapper scripts that only chain two.
+15. `"postConvert"` may be a list of scripts (run in order) — no more wrapper scripts that only chain two.
 
 Scripts that are not about one page (forms, custom values, workflows):
 
-17. `node design-to-ghl.mjs run <script.js> --location <id> --app <white-label url>` — no config needed. The script is
+16. `node design-to-ghl.mjs run <script.js> --location <id> --app <white-label url>` — no config needed. The script is
     `async (page, ghl) => {…}`: `ghl.get('/forms/<id>')`, `ghl.post(ghl.B + '/workflow/' + ghl.loc, body, '2021-04-15')`
     return `{status, ok, data}` with the browser's session (`ghl.session()` gives userId / companyId). No token
     boilerplate to copy. A syntax error is reported with its file, line and caret.
 
 Measuring:
 
-18. **"Different pixels %" lies when a block changes height**: everything below shifts and counts as different.
+17. **"Different pixels %" lies when a block changes height**: everything below shifts and counts as different.
     Before reporting a high %, realign band by band (find the best vertical offset per 50–100 px band) and say both
     numbers; a deliberate change (a longer text, a tab spacing the user asked for) is not a defect.

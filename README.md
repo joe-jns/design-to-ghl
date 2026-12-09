@@ -438,6 +438,8 @@ Common cases:
   `retouch send`. Hand edits in GHL are kept.
 - **A second page in the same funnel**: copy the config, keep `funnelId`, empty `pageId`, change `page` and `url`.
   Use another config file name, or its work dir would mix with the first one.
+- **File names unique across folders**: the work dir comes from the file name only, so `a/home.json` and
+  `b/home.json` would share `work/home/` (a warning says so). Name configs `<project>-<page>.json`.
 - **The same page in another sub-account**: `clone --to <locationId>` (writes `<config>-copy.json`), then `go` on the
   new config.
 - **Start over in a new funnel**: empty `funnelId` and `pageId`.

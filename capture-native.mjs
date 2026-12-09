@@ -25,7 +25,7 @@ const record = function (rootSel) {
     'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',
     'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor',
     'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius',
-    'boxShadow', 'opacity', 'transform', 'filter', 'backdropFilter', 'mixBlendMode', 'outline',
+    'boxShadow', 'opacity', 'transform', 'filter', 'backdropFilter', 'mixBlendMode', 'outline', 'outlineOffset',
     'color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing', 'textTransform', 'textAlign',
     'textDecorationLine', 'textDecorationColor', 'textShadow', 'whiteSpace', 'textWrap', 'verticalAlign', 'listStyleType', 'visibility', 'objectFit', 'objectPosition',
     'aspectRatio', 'cursor', 'fill', 'stroke', 'content', 'inset', 'transition', 'animationName', 'pointerEvents'];
@@ -33,7 +33,7 @@ const record = function (rootSel) {
   const keep = { overflowX: 1, position: 1, display: 1, color: 1, fontFamily: 1, fontSize: 1, fontWeight: 1, lineHeight: 1, textAlign: 1, flexDirection: 1, opacity: 1, letterSpacing: 1, whiteSpace: 1, flexWrap: 1, alignItems: 1, justifyContent: 1, boxSizing: 1 };
   const styl = (cs) => { const o = {}; for (const p of PROPS) { const v = cs[p]; if (v === undefined || v === '') continue; if (!keep[p] && DEF.has(v)) continue; o[p] = v; } return o; };
   const out = {};
-  const ATTRS = /^(href|src|poster|alt|role|aria-label|id|type|target|title|data-[\w-]+|controls|viewBox|for|datetime|lang|min|max|step|value|name|placeholder|checked|maxlength|rows|cols|multiple)$/;
+  const ATTRS = /^(href|src|poster|alt|role|aria-label|id|type|target|title|data-[\w-]+|controls|viewBox|for|datetime|lang|min|max|step|value|name|placeholder|checked|maxlength|rows|cols|multiple|open)$/;
   const walk = (el, k, parentK) => {
     const tag = el.tagName.toLowerCase();
     if (/^(script|style|noscript|template|link|meta|head)$/.test(tag)) return;

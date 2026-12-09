@@ -22,8 +22,9 @@ const code = `async (page) => {
   const ctx = browser ? await browser.newContext({ deviceScaleFactor: 2, viewport: { width: ${width}, height: 900 } }) : null;
   const p = ctx ? await ctx.newPage() : await page.context().newPage();
   await p.emulateMedia({ reducedMotion: 'reduce' }); // final state, no entrance animation
+  let cdp = null;
   if (!ctx) {
-    const cdp = await page.context().newCDPSession(p);
+    cdp = await page.context().newCDPSession(p);
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: ${width}, height: 900, deviceScaleFactor: 2, mobile: false });
   }
   await p.goto(${JSON.stringify(sourceUrl(cfg))}, { waitUntil: 'networkidle', timeout: 60000 });
@@ -32,8 +33,18 @@ const code = `async (page) => {
   for (const [key, selector] of Object.entries(list)) {
     const el = p.locator(selector).first();
     if (!(await el.count())) { done.push(key + ': not found'); continue; }
+    // an illustration shown on phones only (a phone variant of the section): photographed at phone width
+    const phone = !(await el.isVisible());
+    const vw = async (w) => { if (cdp) await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 2, mobile: false }); else await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(500); };
+    if (phone) await vw(390);
     await el.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
-    await page.request.post(${JSON.stringify(SERVER)} + key, { data: await el.screenshot({ animations: 'disabled', omitBackground: true }) });
+    // photographed alone, on a transparent background: what lies behind it on the page (section background, other
+    // layers of a split illustration) stays out of the picture, the page behind it in GHL shows through
+    await el.evaluate((e) => { e.setAttribute('data-dtg-shot', ''); const st = document.createElement('style'); st.id = 'dtg-shot'; st.textContent = 'html,body{background:transparent !important}body *{visibility:hidden !important}[data-dtg-shot],[data-dtg-shot] *{visibility:visible !important}'; document.head.appendChild(st); });
+    const shot = await el.screenshot({ animations: 'disabled', omitBackground: true });
+    await el.evaluate((e) => { e.removeAttribute('data-dtg-shot'); document.getElementById('dtg-shot').remove(); });
+    await page.request.post(${JSON.stringify(SERVER)} + key, { data: shot });
+    if (phone) await vw(${width});
     done.push(key);
   }
   if (ctx) await ctx.close(); else await p.close();

@@ -12,6 +12,7 @@
 //        node upload.mjs <config.json> --merge  → copies the URLs of images.json into the config ("images")
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { loadConfig, requireKeys, mediaFolderName, sourceUrl, localPathOf, SERVER, isCodeMode, imageKey } from './lib/config.mjs';
 import { sessionCode } from './lib/guard.mjs';
 
@@ -22,6 +23,13 @@ if (process.argv.includes('--merge')) {
   const got = JSON.parse(fs.readFileSync(f, 'utf8'));
   cfg.images = { ...(cfg.images || {}), ...(got.urls || {}) };
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+  // remember the bytes that were sent: a later illustration with the same name but new content is sent again
+  const hf = path.join(W, 'uploaded-hashes.json'), pf = path.join(W, 'upload-pending-hashes.json');
+  if (fs.existsSync(pf)) {
+    const done = fs.existsSync(hf) ? JSON.parse(fs.readFileSync(hf, 'utf8')) : {}, pend = JSON.parse(fs.readFileSync(pf, 'utf8'));
+    for (const k of Object.keys(got.urls || {})) if (pend[k]) done[k] = pend[k];
+    fs.writeFileSync(hf, JSON.stringify(done, null, 1));
+  }
   console.log('config updated:', Object.keys(got.urls || {}).length, 'file(s), Media folder', got.folderName);
   process.exit(0);
 }
@@ -104,7 +112,16 @@ if (!isCodeMode(cfg) && fs.existsSync(path.join(W, 'native', 'page.json'))) {
   if (fs.existsSync(path.join(W, 'native', 'captures.json'))) for (const key of Object.keys(J('native', 'captures.json'))) local[key] = path.join(W, key);
 }
 
-const todo = Object.keys(local).filter((s) => !(cfg.images || {})[s]);
+// illustrations are photographed again on every run: one whose bytes changed since it was sent goes up again
+const sha = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+const hashFile = path.join(W, 'uploaded-hashes.json');
+const sent = fs.existsSync(hashFile) ? JSON.parse(fs.readFileSync(hashFile, 'utf8')) : {};
+const captured = new Set(fs.existsSync(path.join(W, 'native', 'captures.json')) ? Object.keys(J('native', 'captures.json')) : []);
+const changed = (s) => captured.has(s) && fs.existsSync(local[s]) && sent[s] !== sha(local[s]);
+const todo = Object.keys(local).filter((s) => !(cfg.images || {})[s] || changed(s));
+const pending = {};
+for (const s of todo) if (captured.has(s) && fs.existsSync(local[s])) pending[s] = sha(local[s]);
+fs.writeFileSync(path.join(W, 'upload-pending-hashes.json'), JSON.stringify(pending, null, 1));
 const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
 const queue = path.join(W, 'upload-queue');
 fs.mkdirSync(queue, { recursive: true });

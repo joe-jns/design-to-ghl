@@ -168,7 +168,7 @@ Payment (GHL order form):
    **GHL native form, by hand** (forms builder, no public API) — **on a page, use `data-ghl-form` (n° 11) instead**;
    what follows is for editing the form itself by API, or a page where the marker can't be used: `POST https://services.leadconnectorhq.com/forms/duplicate/<id>`
    `{name}`, `GET /forms/<id>`, change `formData.form.fields`, `POST /forms/<id> {name, formData}`, then open it in the
-   form builder and click "Save" (GHL regenerates its field CSS). On the page: element `meta:"form"`,
+   form builder and click its Save button (labelled in the interface language: "Sauvegarder" in French; GHL regenerates its field CSS). On the page: element `meta:"form"`,
    `tagName:"c-form"`, `extra.formId`, `extra.action:"go-to-next-funnel-step"`, `customClass`; it renders inline (page
    CSS applies). Its field rule is `.form-<element id> #_builder-form .form-builder--item input[type=text][class=form-control]`
    with `!important`: beat it with `.x.x #_builder-form .form-builder--item input.form-control[type][class]`.
